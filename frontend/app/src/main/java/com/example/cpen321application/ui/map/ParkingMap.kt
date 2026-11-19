@@ -7,32 +7,35 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.cpen321application.ui.planning.DRIVE_BLUE
+import com.example.cpen321application.ui.theme.trailmixColors
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.GoogleMap
-import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerComposable
 import com.google.maps.android.compose.MarkerState
 
-private val PARKING_BLUE = Color(0xFF1A73E8) // the same blue as the planner's driving line
+private val PARKING_BLUE = DRIVE_BLUE
 private val P_MARKER_SIZE = 32.dp
-private val P_MARKER_CORNER = 8.dp
+private val P_MARKER_CORNER = 9.dp
 private val P_MARKER_BORDER = 2.dp
 private val P_MARKER_SELECTED_SIZE = 44.dp // the selected spot grows, like Google Maps' selected pin
 private val P_MARKER_SELECTED_BORDER = 3.dp
-private val P_LABEL_SIZE = 18.sp
-private val P_LABEL_SELECTED_SIZE = 24.sp
+private val P_LABEL_SIZE = 17.sp
+private val P_LABEL_SELECTED_SIZE = 23.sp
 
 /** What the map does when the user taps or long-presses it. */
 class MapTaps(
@@ -45,11 +48,8 @@ class MapTaps(
 )
 
 /**
- * The map: every saved spot as a P marker (the selected one larger), a pin for an
- * unsaved selected place, and the location dot when location is allowed.
- *
- * @param padding Space the search bar and the sheet cover, so the selected place is
- *   centred in what's visible and the Google logo and compass aren't hidden.
+ * The map: every saved spot as a P marker (the selected one larger), a minimalist pin
+ * for an unsaved selected place, and the location dot when location is allowed.
  */
 @Composable
 fun ParkingMap(
@@ -62,6 +62,8 @@ fun ParkingMap(
     val selected = spots.selected
     val selectedSpotId = spots.selectedSpot?.id
     val mapProperties = rememberTrailmixMapProperties(isMyLocationEnabled = showLocation)
+    val destinationIcon = rememberDestinationMarkerIcon(MaterialTheme.trailmixColors.destination)
+
     GoogleMap(
         modifier = Modifier.fillMaxSize(),
         cameraPositionState = camera,
@@ -98,23 +100,26 @@ fun ParkingMap(
             Marker(
                 state = remember(selected.location) { MarkerState(position = selected.location) },
                 title = selected.name,
+                icon = destinationIcon,
                 onClick = { true }, // the sheet is already open for it, so no info window
             )
         }
     }
 }
 
-// the P marker, drawn like a parking sign, and larger while its sheet is open
+// the P marker, drawn like a crisp wayfinding parking sign, and larger while its sheet is open
 @Composable
 private fun ParkingMarker(selected: Boolean) {
+    val shape = RoundedCornerShape(P_MARKER_CORNER)
     Box(
         Modifier
             .size(if (selected) P_MARKER_SELECTED_SIZE else P_MARKER_SIZE)
-            .background(PARKING_BLUE, RoundedCornerShape(P_MARKER_CORNER))
+            .shadow(if (selected) 6.dp else 2.dp, shape)
+            .background(PARKING_BLUE, shape)
             .border(
                 if (selected) P_MARKER_SELECTED_BORDER else P_MARKER_BORDER,
                 Color.White,
-                RoundedCornerShape(P_MARKER_CORNER),
+                shape,
             ),
         contentAlignment = Alignment.Center,
     ) {
