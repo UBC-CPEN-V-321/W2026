@@ -66,8 +66,10 @@ import com.example.cpen321application.data.hasLocationPermission
 import com.example.cpen321application.data.locationUpdates
 import com.example.cpen321application.ui.main.TripHistoryViewModel
 import com.example.cpen321application.ui.main.rememberTripSnackbar
-import com.example.cpen321application.ui.planning.DRIVE_BLUE
+import com.example.cpen321application.ui.map.rememberTrailmixMapProperties
 import com.example.cpen321application.ui.planning.BICYCLE_GREEN
+import com.example.cpen321application.ui.planning.CasedPolyline
+import com.example.cpen321application.ui.planning.DRIVE_BLUE
 import com.example.cpen321application.ui.planning.VANCOUVER
 import com.example.cpen321application.ui.planning.legPoints
 import com.example.cpen321application.ui.planning.lineColour
@@ -236,11 +238,12 @@ private fun NavigationMap(route: RouteOption, legIndex: Int, here: LatLng?, bear
         if (camera.isMoving && camera.cameraMoveStartedReason == CameraMoveStartedReason.GESTURE) following = false
     }
     FollowCamera(camera, route, here, bearing, active = loaded && following)
+    val mapProperties = rememberTrailmixMapProperties(isMyLocationEnabled = hasLocationPermission(context))
     Box(Modifier.fillMaxSize()) {
         GoogleMap(
             modifier = Modifier.fillMaxSize(),
             cameraPositionState = camera,
-            properties = MapProperties(isMyLocationEnabled = hasLocationPermission(context)),
+            properties = mapProperties,
             contentPadding = PaddingValues(top = CARD_SPACE, bottom = BAR_SPACE),
             onMapLoaded = { loaded = true },
         ) {
@@ -287,11 +290,12 @@ private fun NavigationLegLine(leg: PlanLeg, done: Boolean, current: Boolean) {
         leg.mode == TripMode.BICYCLE -> BICYCLE_GREEN
         else -> DRIVE_BLUE
     }
-    Polyline(
+    CasedPolyline(
         points = points,
         color = if (current || done) colour else colour.copy(alpha = UPCOMING_ALPHA),
         width = if (current) CURRENT_WIDTH else OTHER_WIDTH,
         zIndex = if (current) 1f else 0f,
+        casingAlpha = if (current) 0.9f else 0.45f,
     )
 }
 

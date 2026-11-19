@@ -61,10 +61,11 @@ fun ParkingMap(
 ) {
     val selected = spots.selected
     val selectedSpotId = spots.selectedSpot?.id
+    val mapProperties = rememberTrailmixMapProperties(isMyLocationEnabled = showLocation)
     GoogleMap(
         modifier = Modifier.fillMaxSize(),
         cameraPositionState = camera,
-        properties = MapProperties(isMyLocationEnabled = showLocation),
+        properties = mapProperties,
         // the screen draws its own recenter and zoom buttons, which can sit above the sheet;
         // the toolbar would offer to leave for the Google Maps app
         uiSettings = MapUiSettings(

@@ -57,6 +57,7 @@ import com.example.cpen321application.data.PlanLeg
 import com.example.cpen321application.data.RouteOption
 import com.example.cpen321application.data.TripMode
 import com.example.cpen321application.ui.main.TripHistoryViewModel
+import com.example.cpen321application.ui.map.rememberTrailmixMapProperties
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.BitmapDescriptor
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
@@ -151,9 +152,11 @@ private fun PreviewMap(route: RouteOption, camera: com.google.maps.android.compo
     LaunchedEffect(route, loaded) {
         if (loaded) camera.showAll(routePoints(route), ROUTE_PADDING_PX)
     }
+    val mapProperties = rememberTrailmixMapProperties()
     GoogleMap(
         modifier = Modifier.fillMaxSize(),
         cameraPositionState = camera,
+        properties = mapProperties,
         contentPadding = PaddingValues(bottom = bottom),
         onMapLoaded = { loaded = true },
     ) {
@@ -171,17 +174,13 @@ private fun LegLine(leg: PlanLeg) {
     val points = remember(leg.polyline) { legPoints(leg) }
     if (points.size < 2) return
     val style = mapLegStyle(leg.mode, leg.transitLines.firstOrNull()?.colour)
-    when (leg.mode) {
-        TripMode.DRIVE, TripMode.TRANSIT, TripMode.BICYCLE ->
-            Polyline(points = points, color = style.colour, width = style.width, zIndex = style.zIndex)
-        TripMode.WALK -> Polyline(
-            points = points,
-            color = style.colour,
-            width = style.width,
-            pattern = if (style.dotted) listOf(Dot(), Gap(WALK_GAP_PX)) else null,
-            zIndex = style.zIndex,
-        )
-    }
+    CasedPolyline(
+        points = points,
+        color = style.colour,
+        width = style.width,
+        pattern = if (style.dotted) listOf(Dot(), Gap(WALK_GAP_PX)) else null,
+        zIndex = style.zIndex,
+    )
 }
 
 @Composable

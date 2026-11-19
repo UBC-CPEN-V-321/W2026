@@ -30,7 +30,7 @@ fun TrailmixApp(
     questionnaire: @Composable () -> Unit,
     main: @Composable () -> Unit,
 ) {
-    Surface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
         when (state) {
             AppState.Loading -> CenteredColumn { CircularProgressIndicator() }
             AppState.SignIn -> signIn()

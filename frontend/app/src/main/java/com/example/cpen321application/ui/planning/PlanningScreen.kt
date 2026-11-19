@@ -54,6 +54,7 @@ import com.example.cpen321application.data.PlanPlace
 import com.example.cpen321application.ui.main.TripHistoryViewModel
 import com.example.cpen321application.ui.map.MapSearchBar
 import com.example.cpen321application.ui.map.MapSearchViewModel
+import com.example.cpen321application.ui.map.rememberTrailmixMapProperties
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.maps.android.compose.GoogleMap
@@ -190,20 +191,24 @@ private fun PlanningMap(planner: PlanningViewModel, top: Dp, bottom: Dp) {
         if (loaded) camera.showAll(selected?.let(::routePoints).orEmpty(), ROUTE_PADDING_PX)
     }
 
+    val mapProperties = rememberTrailmixMapProperties()
+
     GoogleMap(
         modifier = Modifier.fillMaxSize(),
         cameraPositionState = camera,
+        properties = mapProperties,
         contentPadding = PaddingValues(top = top, bottom = bottom),
         onMapLoaded = { loaded = true },
     ) {
         planner.options.forEachIndexed { index, route ->
             key(route) {
                 val isSelected = index == planner.selectedIndex
-                Polyline(
+                CasedPolyline(
                     points = remember(route) { routePoints(route) },
                     color = (if (isSelected) SELECTED_BLUE else OTHER_GREY).copy(alpha = fade),
                     width = if (isSelected) SELECTED_WIDTH else OTHER_WIDTH,
                     zIndex = if (isSelected) 1f else 0f,
+                    casingAlpha = if (isSelected) 0.9f else 0.5f,
                     clickable = true,
                     onClick = { planner.select(index) },
                 )
