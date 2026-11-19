@@ -1,23 +1,32 @@
 package com.example.cpen321application.ui.main
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -32,15 +41,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.cpen321application.data.RouteOption
 import com.example.cpen321application.data.Trip
 import com.example.cpen321application.data.TripStatus
 import com.example.cpen321application.ui.planning.RoutePreview
+import com.example.cpen321application.ui.theme.tabular
+import com.example.cpen321application.ui.theme.trailmixColors
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.abs
 
@@ -67,7 +84,6 @@ internal fun filterTrips(
 ): List<Trip> {
     val days = period.days ?: return trips
     val cutoff = now.minus(days, ChronoUnit.DAYS)
-    // no upper bound, since a trip saved for later is dated when it's planned to leave
     return trips.filter { trip -> trip.tripDate.toInstantOrNull()?.isBefore(cutoff) == false }
 }
 
@@ -101,14 +117,7 @@ enum class HistoryView(val label: String) {
 }
 
 /**
- * The History tab: the user's saved trips, or insights computed from them.
- *
- * Trips stay loaded while the user switches tabs. Each view keeps its own date range. A
- * planned trip can be started (which opens Navigation) or deleted. Tapping a trip opens it
- * in Trip Preview, read-only, with **Plan again**. Trips saved before CP2 can't be previewed.
- *
- * @param onPlanAgain Opens Planning with the trip's places and modes.
- * @param onUnauthorized Signs the user out when the session is no longer valid.
+ * The History tab: the user's saved trips, or commute insights computed from them.
  */
 @Composable
 fun TripHistoryScreen(viewModel: TripHistoryViewModel, onPlanAgain: (RouteOption) -> Unit, onUnauthorized: () -> Unit) {
@@ -124,19 +133,28 @@ fun TripHistoryScreen(viewModel: TripHistoryViewModel, onPlanAgain: (RouteOption
     if (route != null) {
         BackHandler { previewId = null }
         RoutePreview(route, previewing.arriveBy, label = null, onBack = { previewId = null }) {
-            Button(onClick = { onPlanAgain(route) }, modifier = Modifier.weight(1f)) { Text("Plan again") }
+            Button(
+                onClick = { onPlanAgain(route) },
+                shape = CircleShape,
+                modifier = Modifier.weight(1f).height(48.dp),
+            ) { Text("Plan again") }
         }
         return
     }
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HistoryView.entries.forEach { option ->
-                FilterChip(option == view, onClick = { view = option }, label = { Text(option.label) })
-            }
-        }
+        Text(
+            "History",
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        HistorySegmentedSwitch(selected = view, onSelect = { view = it })
         when (view) {
             HistoryView.TRIPS -> TripHistoryContent(
                 viewModel = viewModel,
@@ -146,6 +164,92 @@ fun TripHistoryScreen(viewModel: TripHistoryViewModel, onPlanAgain: (RouteOption
             )
             HistoryView.INSIGHTS ->
                 CommuteInsightsContent(viewModel, insightsPeriod, { insightsPeriod = it }, onUnauthorized)
+        }
+    }
+}
+
+@Composable
+private fun HistorySegmentedSwitch(selected: HistoryView, onSelect: (HistoryView) -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            HistoryView.entries.forEach { option ->
+                val isSelected = option == selected
+                Surface(
+                    onClick = {
+                        if (!isSelected) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(option)
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isSelected) MaterialTheme.colorScheme.surface else androidx.compose.ui.graphics.Color.Transparent,
+                    shadowElevation = if (isSelected) 1.dp else 0.dp,
+                    border = if (isSelected) BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant) else null,
+                ) {
+                    Box(Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            option.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Shared calm outlined filter pill for History and Insights dropdown triggers. */
+@Composable
+internal fun FilterDropdownPill(label: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Icon(
+                Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun EmptyStateCard(message: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Box(Modifier.padding(horizontal = 20.dp, vertical = 28.dp), contentAlignment = Alignment.Center) {
+            Text(
+                message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -196,18 +300,43 @@ private fun TripHistoryContent(
     TripHistoryOptionsMenu(options.period, options.sort, options.onPeriod, options.onSort)
     val inPeriod = filterTrips(viewModel.trips.orEmpty(), options.period)
     when {
-        viewModel.isLoading -> CircularProgressIndicator()
-        viewModel.loadError != null -> {
-            Text(viewModel.loadError!!, color = MaterialTheme.colorScheme.error)
-            Button(onClick = { viewModel.load(onUnauthorized) }) { Text("Retry") }
+        viewModel.isLoading -> Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
         }
-        viewModel.trips.isNullOrEmpty() -> Text("No trips yet.")
-        inPeriod.isEmpty() -> Text("No trips in this period.")
+        viewModel.loadError != null -> Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(viewModel.loadError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                Button(onClick = { viewModel.load(onUnauthorized) }, shape = CircleShape) { Text("Retry") }
+            }
+        }
+        viewModel.trips.isNullOrEmpty() -> EmptyStateCard("No trips yet.")
+        inPeriod.isEmpty() -> EmptyStateCard("No trips in this period.")
         else -> {
             TripTotalsHeader(inPeriod)
-            sortTrips(inPeriod, options.sort).forEachIndexed { index, trip ->
-                if (index > 0) HorizontalDivider()
-                TripHistoryRow(trip, viewModel, onOpen, onUnauthorized)
+            val sorted = sortTrips(inPeriod, options.sort)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Column {
+                    sorted.forEachIndexed { index, trip ->
+                        if (index > 0) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                thickness = Dp.Hairline,
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                            )
+                        }
+                        TripHistoryRow(trip, viewModel, onOpen, onUnauthorized)
+                    }
+                }
             }
         }
     }
@@ -222,23 +351,23 @@ private fun TripHistoryOptionsMenu(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Box {
-        Button(onClick = { expanded = true }) { Text("${selectedPeriod.label} · ${selectedSort.label}") }
+        FilterDropdownPill("${selectedPeriod.label} \u00B7 ${selectedSort.label}") { expanded = true }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(text = { Text("Date range", style = MaterialTheme.typography.labelLarge) }, onClick = {}, enabled = false)
+            DropdownMenuItem(text = { Text("Date range", style = MaterialTheme.typography.labelMedium) }, onClick = {}, enabled = false)
             TripHistoryPeriod.entries.forEach { period ->
                 DropdownMenuItem(
-                    text = { Text(if (period == selectedPeriod) "✓ ${period.label}" else period.label) },
+                    text = { Text(if (period == selectedPeriod) "\u2713 ${period.label}" else period.label) },
                     onClick = {
                         onPeriodSelected(period)
                         expanded = false
                     },
                 )
             }
-            HorizontalDivider()
-            DropdownMenuItem(text = { Text("Sort by", style = MaterialTheme.typography.labelLarge) }, onClick = {}, enabled = false)
+            HorizontalDivider(thickness = Dp.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
+            DropdownMenuItem(text = { Text("Sort by", style = MaterialTheme.typography.labelMedium) }, onClick = {}, enabled = false)
             TripHistorySort.entries.forEach { sort ->
                 DropdownMenuItem(
-                    text = { Text(if (sort == selectedSort) "✓ ${sort.label}" else sort.label) },
+                    text = { Text(if (sort == selectedSort) "\u2713 ${sort.label}" else sort.label) },
                     onClick = {
                         onSortSelected(sort)
                         expanded = false
@@ -249,25 +378,52 @@ private fun TripHistoryOptionsMenu(
     }
 }
 
-// tappable when the trip has a route to preview
+// Glanceable trip row: left has route, date & modes; right has aligned tabular cost, duration & status pill
 @Composable
 private fun TripHistoryRow(trip: Trip, viewModel: TripHistoryViewModel, onOpen: (Trip) -> Unit, onUnauthorized: () -> Unit) {
     val tap = if (trip.route != null) Modifier.clickable { onOpen(trip) } else Modifier
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().then(tap)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "${trip.origin.label} to ${trip.destination.label}",
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            StatusChip(trip.status)
-        }
-        Text(formatTripDate(trip.tripDate), style = MaterialTheme.typography.bodyMedium)
-        Detail(modeStrip(trip))
-        trip.route?.transferPoints?.firstOrNull()?.let { Detail("Park at ${it.label}") }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(formatDuration(trip.totalDurationSeconds.toLong()))
-            Text(formatCents(trip.totalCostCents))
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().then(tap).padding(16.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    "${trip.origin.label} to ${trip.destination.label}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    formatTripDate(trip.tripDate),
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Detail(modeStrip(trip))
+                trip.route?.transferPoints?.firstOrNull()?.let { Detail("Park at ${it.label}") }
+            }
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    formatCents(trip.totalCostCents),
+                    style = MaterialTheme.typography.titleMedium.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    formatDuration(trip.totalDurationSeconds.toLong()),
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                StatusChip(trip.status)
+            }
         }
         TripActions(trip, viewModel, onUnauthorized)
     }
@@ -278,29 +434,44 @@ private fun TripHistoryRow(trip: Trip, viewModel: TripHistoryViewModel, onOpen: 
 private fun TripActions(trip: Trip, viewModel: TripHistoryViewModel, onUnauthorized: () -> Unit) {
     if (trip.status != TripStatus.PLANNED) return
     val enabled = !viewModel.isChanging
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { viewModel.startPlanned(trip, onUnauthorized) }, enabled = enabled) { Text("Start") }
-        TextButton(onClick = { viewModel.delete(trip, onUnauthorized) }, enabled = enabled) { Text("Delete") }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Button(
+            onClick = { viewModel.startPlanned(trip, onUnauthorized) },
+            enabled = enabled,
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+        ) { Text("Start") }
+        TextButton(onClick = { viewModel.delete(trip, onUnauthorized) }, enabled = enabled) {
+            Text("Delete", color = MaterialTheme.colorScheme.error)
+        }
     }
 }
 
 /** The modes a trip takes in order, like "Driving → Walking → Transit". */
-internal fun modeStrip(trip: Trip): String = trip.legs.joinToString(" → ") { it.mode.toModeLabel() }
+internal fun modeStrip(trip: Trip): String = trip.legs.joinToString(" \u2192 ") { it.mode.toModeLabel() }
 
-// "Planned", "Active", "Completed" or "Cancelled"
+// Semantic status pill: soft pine for Completed, cobalt for Planned, amber for Active, warm stone for Cancelled
 @Composable
 private fun StatusChip(status: TripStatus) {
-    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
+    val tm = MaterialTheme.trailmixColors
+    val (bg, fg) = when (status) {
+        TripStatus.COMPLETED -> tm.savingsContainer to tm.onSavingsContainer
+        TripStatus.PLANNED -> tm.driveContainer to tm.onDriveContainer
+        TripStatus.ACTIVE -> tm.warningContainer to tm.onWarningContainer
+        TripStatus.CANCELLED -> MaterialTheme.colorScheme.surfaceContainer to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(shape = CircleShape, color = bg) {
         Text(
             status.name.lowercase(Locale.getDefault()).replaceFirstChar { it.titlecase(Locale.getDefault()) },
-            Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-            style = MaterialTheme.typography.labelMedium,
+            Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = fg,
         )
     }
 }
 
 private fun formatTripDate(value: String): String = try {
-    DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a", Locale.getDefault())
+    DateTimeFormatter.ofPattern("MMM d, yyyy \u00B7 h:mm a", Locale.getDefault())
         .withZone(ZoneId.systemDefault())
         .format(Instant.parse(value))
 } catch (_: RuntimeException) {
