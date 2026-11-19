@@ -1,26 +1,29 @@
 package com.example.cpen321application.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
  * Shows the screen for [state]. Stateless, so tests can render any state directly.
- *
- * @param signIn The Sign-in screen, passed in so it can show the sign-in progress and messages.
- * @param questionnaire The questionnaire screen, passed in because it has its own ViewModel.
- * @param main The main screen with the nav bar, passed in because its tabs have their own ViewModels.
  */
 @Composable
 fun TrailmixApp(
@@ -30,13 +33,31 @@ fun TrailmixApp(
     questionnaire: @Composable () -> Unit,
     main: @Composable () -> Unit,
 ) {
-    Surface(Modifier.fillMaxSize(), color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (state) {
             AppState.Loading -> CenteredColumn { CircularProgressIndicator() }
             AppState.SignIn -> signIn()
             AppState.Offline -> CenteredColumn {
-                Text("Couldn't reach Trailmix. Check your connection.")
-                Button(onClick = onRetry) { Text("Retry") }
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        Modifier.padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            "Couldn't reach Trailmix. Check your connection.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
+                        Button(onClick = onRetry, shape = CircleShape) { Text("Retry") }
+                    }
+                }
             }
             is AppState.Questionnaire -> questionnaire()
             is AppState.Main -> main()

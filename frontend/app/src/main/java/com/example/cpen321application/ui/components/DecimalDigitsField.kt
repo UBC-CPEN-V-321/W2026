@@ -1,5 +1,6 @@
 package com.example.cpen321application.ui.components
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -18,6 +19,8 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import com.example.cpen321application.ui.theme.tabular
 
 /**
  * Applies one edit to the typed digits, keeping only what the field allows.
@@ -103,6 +106,8 @@ fun DecimalDigitsField(
             value = TextFieldValue(digits, selection = TextRange(digits.length)),
             onValueChange = { onDigitsChange(applyDigitEdit(digits, it.text, maxDigits)) },
             modifier = modifier,
+            shape = RoundedCornerShape(12.dp),
+            textStyle = MaterialTheme.typography.bodyLarge.tabular(),
             label = { Text(label) },
             placeholder = { Text("0.0", color = MaterialTheme.colorScheme.onSurfaceVariant) },
             isError = error != null,
