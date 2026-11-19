@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.google.android.gms.maps.model.BitmapDescriptor
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
+import com.google.maps.android.compose.GoogleMapComposable
 
 /**
  * Custom lightweight Canvas-rendered map markers replacing stock Google Maps teardrops:
@@ -17,26 +18,32 @@ import com.google.android.gms.maps.model.BitmapDescriptorFactory
  * - Transit stop: small white dot ringed in the transit line's colour
  * - Parking transfer: rounded cobalt "P" badge matching [ParkingMap]
  * - Destination: minimalist pinhead with short stem in crimson
+ *
+ * Must be called inside a `GoogleMap` content block so Maps SDK has initialized [BitmapDescriptorFactory].
  */
 @Composable
+@GoogleMapComposable
 fun rememberOriginMarkerIcon(coreColor: Color): BitmapDescriptor {
     val argb = coreColor.toArgb()
     return remember(argb) { BitmapDescriptorFactory.fromBitmap(circlePinBitmap(size = 44, fillArgb = argb, ringWidth = 7f)) }
 }
 
 @Composable
+@GoogleMapComposable
 fun rememberStopMarkerIcon(lineColor: Color): BitmapDescriptor {
     val argb = lineColor.toArgb()
     return remember(argb) { BitmapDescriptorFactory.fromBitmap(stopDotBitmap(size = 34, strokeArgb = argb)) }
 }
 
 @Composable
+@GoogleMapComposable
 fun rememberParkingTransferMarkerIcon(bgColor: Color): BitmapDescriptor {
     val argb = bgColor.toArgb()
     return remember(argb) { BitmapDescriptorFactory.fromBitmap(parkingBadgeBitmap(size = 64, bgArgb = argb)) }
 }
 
 @Composable
+@GoogleMapComposable
 fun rememberDestinationMarkerIcon(pinColor: Color): BitmapDescriptor {
     val argb = pinColor.toArgb()
     return remember(argb) { BitmapDescriptorFactory.fromBitmap(destinationPinBitmap(argb)) }

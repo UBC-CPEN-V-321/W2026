@@ -227,8 +227,8 @@ private fun PlanningMap(planner: PlanningViewModel, top: Dp, bottom: Dp) {
     val selected = planner.selectedRoute
     val fade = if (planner.status == PlanStatus.LOADING) LOADING_ALPHA else 1f
     val mapProperties = rememberTrailmixMapProperties()
-    val originIcon = rememberOriginMarkerIcon(MaterialTheme.trailmixColors.drive)
-    val destinationIcon = rememberDestinationMarkerIcon(MaterialTheme.trailmixColors.destination)
+    val originColor = MaterialTheme.trailmixColors.drive
+    val destinationColor = MaterialTheme.trailmixColors.destination
 
     // fits the map to the selected route once the map can measure itself
     LaunchedEffect(selected, loaded) {
@@ -261,6 +261,7 @@ private fun PlanningMap(planner: PlanningViewModel, top: Dp, bottom: Dp) {
             }
         }
         planner.origin?.let {
+            val originIcon = rememberOriginMarkerIcon(originColor)
             Marker(
                 state = remember(it) { MarkerState(it.location) },
                 title = it.label,
@@ -269,6 +270,7 @@ private fun PlanningMap(planner: PlanningViewModel, top: Dp, bottom: Dp) {
             )
         }
         planner.destination?.let {
+            val destinationIcon = rememberDestinationMarkerIcon(destinationColor)
             Marker(
                 state = remember(it) { MarkerState(it.location) },
                 title = it.label,

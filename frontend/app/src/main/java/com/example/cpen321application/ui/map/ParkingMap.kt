@@ -62,7 +62,7 @@ fun ParkingMap(
     val selected = spots.selected
     val selectedSpotId = spots.selectedSpot?.id
     val mapProperties = rememberTrailmixMapProperties(isMyLocationEnabled = showLocation)
-    val destinationIcon = rememberDestinationMarkerIcon(MaterialTheme.trailmixColors.destination)
+    val destinationColor = MaterialTheme.trailmixColors.destination
 
     GoogleMap(
         modifier = Modifier.fillMaxSize(),
@@ -97,6 +97,7 @@ fun ParkingMap(
         }
         // a saved place already has its P marker
         if (selected != null && selectedSpotId == null) {
+            val destinationIcon = rememberDestinationMarkerIcon(destinationColor)
             Marker(
                 state = remember(selected.location) { MarkerState(position = selected.location) },
                 title = selected.name,

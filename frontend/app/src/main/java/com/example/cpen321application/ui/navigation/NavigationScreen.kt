@@ -252,7 +252,7 @@ private fun NavigationMap(route: RouteOption, legIndex: Int, here: LatLng?, bear
     }
     FollowCamera(camera, route, here, bearing, active = loaded && following)
     val mapProperties = rememberTrailmixMapProperties(isMyLocationEnabled = hasLocationPermission(context))
-    val destinationIcon = rememberDestinationMarkerIcon(MaterialTheme.trailmixColors.destination)
+    val destinationColor = MaterialTheme.trailmixColors.destination
 
     Box(Modifier.fillMaxSize()) {
         GoogleMap(
@@ -271,6 +271,7 @@ private fun NavigationMap(route: RouteOption, legIndex: Int, here: LatLng?, bear
                 key(i) { NavigationLegLine(leg, done = i < legIndex, current = i == legIndex) }
             }
             val destination = route.legs.last().to
+            val destinationIcon = rememberDestinationMarkerIcon(destinationColor)
             Marker(
                 state = remember(destination) { MarkerState(destination.location) },
                 title = destination.label,
