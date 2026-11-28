@@ -43,7 +43,7 @@ internal fun CreateGroupForm(busy: Boolean, error: String?, onSubmit: (String, S
             FilterChip(selected = currency == item, onClick = { currency = item }, label = { Text(item) }, enabled = !busy)
         }
     }
-    Text(t("All expenses in this group use the same currency."), style = MaterialTheme.typography.bodySmall)
+    Text(t("All expenses in this group use the same currency."), style = MaterialTheme.typography.bodyMedium)
     error?.let { Text(t(it), color = MaterialTheme.colorScheme.error) }
     PrimaryBarButton(onClick = { onSubmit(name.trim(), description.trim(), currency, requestId) }, enabled = !busy && name.trim().isNotEmpty(),
         modifier = Modifier.fillMaxWidth()) { Text(if (busy) t("Creating…") else t("Create group")) }
@@ -65,7 +65,7 @@ internal fun InviteShareDialog(groupName: String, inviterName: String, invitatio
                 OutlinedTextField(link, {}, readOnly = true, label = { Text(t("Invitation link")) }, modifier = Modifier.fillMaxWidth(), maxLines = 4)
                 val expiry = runCatching { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(L10n.locale).withZone(ZoneId.systemDefault()).format(Instant.parse(expiresAt)) }.getOrNull()
                 if (expiry != null) Text(tf("Expires %1\$s", expiry), style = MaterialTheme.typography.bodySmall)
-                Text(t("You can also paste this link into Join group in Ledger."), style = MaterialTheme.typography.bodySmall)
+                Text(t("You can also paste this link into Join group in Ledger."), style = MaterialTheme.typography.bodyMedium)
                 if (copied) Text(t("Link copied"), color = MaterialTheme.colorScheme.primary)
             }
         }

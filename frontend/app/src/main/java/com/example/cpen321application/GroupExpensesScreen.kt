@@ -43,7 +43,7 @@ internal fun GroupSummaryContent(summary: GroupExpenseSummary, selfId: String) {
         }
     }
     Text(t("Allocated shares"), style = MaterialTheme.typography.titleMedium)
-    Text(t("Each member's portion of recorded expenses. These amounts do not track repayments."), style = MaterialTheme.typography.bodySmall)
+    Text(t("Each member's portion of recorded expenses. These amounts do not track repayments."), style = MaterialTheme.typography.bodyMedium)
     summary.members.forEach { member ->
         val cents = summary.memberShares.find { it.userId == member.id }?.amountCents ?: 0L
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

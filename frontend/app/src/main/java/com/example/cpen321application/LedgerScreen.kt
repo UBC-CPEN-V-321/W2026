@@ -53,11 +53,11 @@ private fun LedgerActions(model: LedgerViewModel, onShare: (() -> Unit)? = null)
     Surface(tonalElevation = 2.dp, shadowElevation = 4.dp) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (model.busy) Text(t(model.progress), style = MaterialTheme.typography.bodySmall,
+            if (model.busy) Text(t(model.progress), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             when (model.page) {
                 LedgerPage.Dashboard -> if (model.selectingRecords) {
-                    Text(tf("%1\$d selected · %2\$d shown", model.selectedRecordIds.size, model.visibleRecords.size), style = MaterialTheme.typography.bodySmall)
+                    Text(tf("%1\$d selected · %2\$d shown", model.selectedRecordIds.size, model.visibleRecords.size), style = MaterialTheme.typography.bodyMedium)
                     if (onShare != null) BarButton(enabled = !model.busy && model.selectedRecordIds.isNotEmpty(),
                         onClick = onShare, modifier = Modifier.fillMaxWidth()) { Text(t("Share to groups")) }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -78,7 +78,7 @@ private fun LedgerActions(model: LedgerViewModel, onShare: (() -> Unit)? = null)
                     val unresolved = selected.count { it.errors.isNotEmpty() || (it.duplicates.isNotEmpty() && !it.row.acknowledgeDuplicate) }
                     if (unresolved > 0) Text(
                         if (unresolved == 1) t("1 selected row needs attention") else tf("%1\$d selected rows need attention", unresolved),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     PrimaryBarButton(enabled = !model.busy && !model.reviewing && selected.isNotEmpty() && unresolved == 0,
                         onClick = model.imports::confirmImport, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Text(tf("Confirm import (%1\$d)", selected.size))
@@ -215,7 +215,7 @@ private fun TransactionCard(record: LedgerRecord, busy: Boolean, selecting: Bool
                     modifier = Modifier.semantics { contentDescription = tf("Select transaction %1\$s", record.id) })
                 Surface(color = if (record.input.kind == "income") MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                     shape = PanelShape, border = inkBorder()) {
-                    Text(if (record.input.kind == "income") t("IN") else t("OUT"), Modifier.padding(12.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    Text(if (record.input.kind == "income") t("IN") else t("OUT"), Modifier.padding(12.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(record.input.merchant, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -224,7 +224,7 @@ private fun TransactionCard(record: LedgerRecord, busy: Boolean, selecting: Bool
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(when (record.source) { "manual" -> t("Manual entry"); "csv" -> t("CSV import"); "group" -> t("Group import"); else -> t("Document import") },
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text((if (record.input.kind == "income") "+ " else "− ") + Money.display(record.fx.convertedMinor, record.fx.baseCurrency),
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
@@ -253,7 +253,7 @@ internal fun LedgerChoice(label: String, value: String, choices: List<String>, e
     Box {
         BarButton(enabled = enabled, onClick = { expanded = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                Text(t(label), style = MaterialTheme.typography.labelSmall)
+                Text(t(label), style = MaterialTheme.typography.labelMedium)
                 Text(t(value), style = MaterialTheme.typography.bodyLarge)
             }
             LedgerIcon(R.drawable.ic_arrow_drop_down)
@@ -346,7 +346,7 @@ private fun TransactionListHeader(model: LedgerViewModel) {
         Text("${model.visibleRecords.size} / ${model.records.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (model.records.isNotEmpty()) {
-        Text(tf("Showing %1\$d of %2\$d saved transactions.", model.visibleRecords.size, model.records.size), style = MaterialTheme.typography.bodySmall)
+        Text(tf("Showing %1\$d of %2\$d saved transactions.", model.visibleRecords.size, model.records.size), style = MaterialTheme.typography.bodyMedium)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (model.selectingRecords) {
                 BarButton(enabled = !model.busy, onClick = model.selection::selectAllVisible) { Text(t("Select all shown")) }

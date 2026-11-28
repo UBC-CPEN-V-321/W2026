@@ -43,7 +43,7 @@ internal fun GroupSettingsScreen(summary: GroupExpenseSummary, selfId: String, b
     BarButton(onClick = actions.onRename, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(t("Rename group")) }
     HorizontalDivider()
     if (!isOwner) Text(t("Leaving removes your access. Saved expenses and items already claimed remain in the group."),
-        style = MaterialTheme.typography.bodySmall)
+        style = MaterialTheme.typography.bodyMedium)
     BarButton(onClick = { leaving = true }, enabled = !busy,
         modifier = Modifier.fillMaxWidth().testTag("leave-group")) {
         Text(if (isOwner) t("Delete group") else t("Leave group"), color = MaterialTheme.colorScheme.error)

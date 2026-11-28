@@ -42,7 +42,7 @@ internal fun LiveStatusLine(working: String?, problem: String?, modifier: Modifi
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
             problem != null -> {
-                Text(t(problem), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                Text(t(problem), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (onRetry != null) BarButton(onClick = onRetry, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
                     Text(t(retryLabel), style = MaterialTheme.typography.labelMedium)
@@ -50,7 +50,7 @@ internal fun LiveStatusLine(working: String?, problem: String?, modifier: Modifi
             }
             working != null && showWorking -> {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                Text(t(working), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                Text(t(working), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
             }
         }
     }

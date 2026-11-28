@@ -167,11 +167,11 @@ internal fun SplitSessionContent(
     Text(split.description, style = MaterialTheme.typography.titleLarge)
     Text(tf("Paid by %1\$s · %2\$s", memberName[split.paidBy] ?: t("group member"), Money.display(split.amountCents, split.currency)))
     Text(tf("Assigned %1\$s · Unassigned %2\$s", Money.display(claimedCents, split.currency), Money.display(unclaimedCents, split.currency)))
-    Text(tf("%1\$d / %2\$d units claimed", split.units.count { it.ownerId != null }, split.units.size), style = MaterialTheme.typography.bodySmall)
+    Text(tf("%1\$d / %2\$d units claimed", split.units.count { it.ownerId != null }, split.units.size), style = MaterialTheme.typography.bodyMedium)
     if (split.taxCents + split.tipCents > 0) {
         Text(tf("Subtotal %1\$s · Tax %2\$s · Tip %3\$s", Money.display(split.subtotalCents, split.currency),
             Money.display(split.taxCents, split.currency), Money.display(split.tipCents, split.currency)))
-        Text(t("Tax and tip are shared in proportion to the items each person claims."), style = MaterialTheme.typography.bodySmall)
+        Text(t("Tax and tip are shared in proportion to the items each person claims."), style = MaterialTheme.typography.bodyMedium)
     }
     split.units.forEach { unit ->
         Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -197,6 +197,6 @@ internal fun SplitSessionContent(
         val canFinalize = split.status == "open" && unclaimedCents == 0L && claimedCents == split.subtotalCents
         PrimaryBarButton(onClick = onFinalize, enabled = enabled && canFinalize,
             modifier = Modifier.fillMaxWidth()) { Text(t("Finalize split")) }
-        if (unclaimedCents > 0) Text(t("Assign every unit before finalizing."), style = MaterialTheme.typography.bodySmall)
+        if (unclaimedCents > 0) Text(t("Assign every unit before finalizing."), style = MaterialTheme.typography.bodyMedium)
     }
 }
