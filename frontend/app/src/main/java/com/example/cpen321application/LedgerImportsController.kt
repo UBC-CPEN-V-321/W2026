@@ -12,29 +12,14 @@ internal class LedgerImportsController(private val model: LedgerViewModel) {
     private var reviewJob: Job? = null
     private var reviewGeneration = 0
 
-    fun changeCsvCurrency(currency: String) {
-        with(model) {
-            if (!busy && currency in LedgerDomain.currencies) csvCurrency = currency
-        }
-    }
-
-    fun extractDocument() = with(model) {
-        extractDocumentUsing(localOnly = documentMime == "application/pdf" && bills.target == null)
-    }
-
-    fun extractDocumentWithAi() = with(model) {
-        extractDocumentUsing(localOnly = false)
-    }
-
-    private fun extractDocumentUsing(localOnly: Boolean) {
+    fun extractDocument() {
         with(model) {
             val bytes = documents.pendingDocument ?: return
             val name = documentName ?: return
             val mime = documentMime
-            runOperation(if (mime == "text/csv") "Preparing CSV review…" else "Extracting transactions… This may take a moment.") {
+            runOperation("Extracting transactions… This may take a moment.") {
                 val extraction = withContext(Dispatchers.IO) {
-                    if (mime == "text/csv") LedgerExtraction(repository.previewCsv(bytes.toString(Charsets.UTF_8), csvCurrency.ifBlank { null }))
-                    else repository.previewDocument(name, mime, bytes, localOnly)
+                    repository.previewDocument(name, mime, bytes)
                 }
                 require(extraction.rows.isNotEmpty()) { "No transactions were found. Try another document or enter a transaction manually." }
                 val forGroup = bills.target != null
@@ -67,7 +52,6 @@ internal class LedgerImportsController(private val model: LedgerViewModel) {
             documents.discardBytes()
             documentName = null
             documentMime = ""
-            csvCurrency = ""
             importRows = emptyList()
             importReviews = emptyList()
             editingImportId = null

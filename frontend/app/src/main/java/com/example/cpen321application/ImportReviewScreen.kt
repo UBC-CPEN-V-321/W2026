@@ -50,12 +50,7 @@ internal fun ImportReviewScreen(model: LedgerViewModel, session: Session? = null
                 }
             }
         }
-        if (model.importRows.isEmpty()) {
-            if (model.documentMime == "text/csv") item {
-                LedgerChoice("Currency when CSV has no currency column", model.csvCurrency.ifBlank { "Choose currency" },
-                    LedgerDomain.currencies, !model.busy, model.imports::changeCsvCurrency)
-            }
-        } else {
+        if (model.importRows.isNotEmpty()) {
             item { ExtractedRowsHeader(model) }
             itemsIndexed(model.importReviews, key = { _, review -> review.row.rowId }) { index, review ->
                 ImportRowCard(index, review, model)

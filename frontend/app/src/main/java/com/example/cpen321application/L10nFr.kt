@@ -160,6 +160,7 @@ internal val FR: Map<String, String> = mapOf(
     "Review" to "Vérifier",
     "Take a photo" to "Prendre une photo",
     "Apply changes" to "Appliquer les modifications",
+    "Extract with OpenAI" to "Extraire avec OpenAI",
     "Extract transactions" to "Extraire les transactions",
     "Currency snapshot" to "Instantané de devise",
     "Error" to "Erreur",

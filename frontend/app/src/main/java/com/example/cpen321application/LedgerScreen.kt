@@ -84,17 +84,8 @@ private fun LedgerActions(model: LedgerViewModel, onShare: (() -> Unit)? = null)
                         Text(tf("Confirm import (%1\$d)", selected.size))
                     }
                 } else if (model.documentName != null) {
-                    if (model.documentMime == "application/pdf" && model.bills.target == null) {
-                        BarButton(enabled = !model.busy, onClick = model.imports::extractDocumentWithAi, modifier = Modifier.fillMaxWidth()) {
-                            Text(t("Extract transactions"))
-                        }
-                    }
                     PrimaryBarButton(enabled = !model.busy, onClick = model.imports::extractDocument, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                        Text(when {
-                            model.documentMime == "text/csv" -> t("Preview CSV")
-                            model.documentMime == "application/pdf" && model.bills.target == null -> t("Preview statement")
-                            else -> t("Extract transactions")
-                        })
+                        Text(t("Extract with OpenAI"))
                     }
                 }
             }

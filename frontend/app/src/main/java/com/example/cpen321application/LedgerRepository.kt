@@ -24,8 +24,6 @@ interface LedgerRemote {
     fun extract(fileName: String, mimeType: String, bytes: ByteArray, defaultCurrency: String): List<LedgerImportRow>
     fun extractBill(fileName: String, mimeType: String, bytes: ByteArray, defaultCurrency: String): LedgerExtraction =
         LedgerExtraction(extract(fileName, mimeType, bytes, defaultCurrency))
-    fun extractLocalStatement(fileName: String, mimeType: String, bytes: ByteArray, defaultCurrency: String): List<LedgerImportRow> =
-        throw LedgerException("Local statement preview is unavailable. Use CSV or explicitly choose AI extraction.")
 }
 
 /** Synchronous by design: call from Dispatchers.IO. All mutations are serialized across instances. */
@@ -186,16 +184,11 @@ class LedgerRepository(
         LedgerDomain.summary(records, database.baseCurrency())
     }
 
-    fun previewCsv(text: String, statementCurrency: String? = null): List<LedgerImportRow> = operation {
-        LedgerDomain.parseCsv(text, database.baseCurrency(), statementCurrency)
-    }
-
-    fun previewDocument(fileName: String, mimeType: String, bytes: ByteArray, localOnly: Boolean = false): LedgerExtraction = operation {
+    fun previewDocument(fileName: String, mimeType: String, bytes: ByteArray): LedgerExtraction = operation {
         if (bytes.isEmpty() || bytes.size > if (mimeType.startsWith("image/")) MAX_IMAGE_BYTES else MAX_DOCUMENT_BYTES) throw LedgerException("Choose a nonempty document of 20 MB or smaller (images: 5 MiB).")
         validateFileName(fileName)
-        if (!matchesDocumentType(mimeType, bytes)) throw LedgerException("Choose a JPEG, PNG, WebP, or PDF file matching its file type.")
-        val extraction = if (localOnly) LedgerExtraction(remote.extractLocalStatement(fileName, mimeType, bytes, database.baseCurrency()))
-            else remote.extractBill(fileName, mimeType, bytes, database.baseCurrency())
+        if (!matchesDocumentType(mimeType, bytes)) throw LedgerException("Choose a CSV, PDF, JPEG, PNG or WebP file matching its file type.")
+        val extraction = remote.extractBill(fileName, mimeType, bytes, database.baseCurrency())
         val rows = extraction.rows
         if (rows.isEmpty()) throw LedgerException("No transactions were found. Try a clearer document or enter the transaction manually.")
         if (rows.size > LedgerDomain.MAX_IMPORT_ROWS || rows.map { it.rowId }.toSet().size != rows.size) {
@@ -258,6 +251,7 @@ class LedgerRepository(
         fun matchesDocumentType(mimeType: String, bytes: ByteArray): Boolean {
             fun prefix(vararg expected: Int) = bytes.size >= expected.size && expected.indices.all { (bytes[it].toInt() and 255) == expected[it] }
             return when (mimeType) {
+                "text/csv" -> bytes.isNotEmpty() && 0.toByte() !in bytes
                 "image/jpeg" -> prefix(255, 216, 255)
                 "image/png" -> prefix(137, 80, 78, 71, 13, 10, 26, 10)
                 "image/webp" -> bytes.size >= 12 && bytes.copyOfRange(0, 4).toString(Charsets.US_ASCII) == "RIFF" &&
@@ -309,9 +303,6 @@ class LedgerHttpRemote(
             ?: throw LedgerException("Sign in to use AI document recognition.")
         return extractAt("/api/ledger/imports/preview", fileName, mimeType, bytes, defaultCurrency, token)
     }
-
-    override fun extractLocalStatement(fileName: String, mimeType: String, bytes: ByteArray, defaultCurrency: String): List<LedgerImportRow> =
-        extractAt("/api/ledger/imports/statement-preview", fileName, mimeType, bytes, defaultCurrency).rows
 
     private fun extractAt(path: String, fileName: String, mimeType: String, bytes: ByteArray, defaultCurrency: String, token: String? = null): LedgerExtraction {
         // Wait past the backend's own limit so its "took too long" message reaches the user instead of a socket timeout.

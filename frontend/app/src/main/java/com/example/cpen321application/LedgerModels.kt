@@ -207,6 +207,4 @@ object LedgerDomain {
         }
     }
 
-    fun parseCsv(text: String, defaultCurrency: String = "CAD", statementCurrency: String? = null): List<LedgerImportRow> =
-        LedgerCsvImports.parseCsv(text, defaultCurrency, statementCurrency)
 }

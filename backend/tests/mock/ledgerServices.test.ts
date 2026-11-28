@@ -1,13 +1,7 @@
 import express from 'express';
 import request from 'supertest';
-import { amex, chase } from '../helpers/cardStatements';
 import { createLedgerRouter } from '../../src/ledger/router';
 import { FrankfurterFxProvider, OpenAiDocumentExtractor, LedgerServiceError, type DocumentExtractor, type FxProvider } from '../../src/ledger/providers';
-const mockGetDocument = jest.fn<unknown, unknown[]>();
-jest.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
-  getDocument: (...args: unknown[]) => mockGetDocument(...args),
-}));
-
 // Mocked components: the OpenAI and Frankfurter HTTP `fetch`, the document extractors and the FX provider.
 // Requests go through the real ledger router; no financial records are persisted by these interfaces.
 type Fetch = typeof fetch;
@@ -20,7 +14,7 @@ const originalKey = process.env.OPENAI_API_KEY;
 beforeEach(() => { process.env.OPENAI_API_KEY = 'test-key'; });
 afterAll(() => { if (originalKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = originalKey; });
 
-function service(dependencies: { extractor?: DocumentExtractor; fx?: FxProvider; localExtractor?: DocumentExtractor } = {}) {
+function service(dependencies: { extractor?: DocumentExtractor; fx?: FxProvider } = {}) {
   return express().use('/api/ledger', createLedgerRouter({
     extractor: { extract: jest.fn().mockResolvedValue(extraction) },
     fx: { quote: jest.fn().mockResolvedValue({ rate: '1.4411', date: '2025-01-03', source: 'test' }) },
@@ -59,10 +53,10 @@ describe('Mocked: GET /api/ledger/meta', () => {
   // Input: GET while a real-looking key is set
   // Expected status code: 200
   // Expected behavior: recognition is advertised as available
-  // Expected output: { documentImportAvailable: true, localStatementImportAvailable: true }
+  // Expected output: { documentImportAvailable: true, localStatementImportAvailable: false }
   test('Reports configured recognition as available', async () => {
     const response = await request(service()).get('/api/ledger/meta');
-    expect(response.body).toMatchObject({ documentImportAvailable: true, localStatementImportAvailable: true });
+    expect(response.body).toMatchObject({ documentImportAvailable: true, localStatementImportAvailable: false });
   });
 });
 
@@ -166,6 +160,19 @@ describe('Mocked: GET /api/ledger/exchange', () => {
 
 // Interface POST /api/ledger/imports/preview
 describe('Mocked: POST /api/ledger/imports/preview', () => {
+  test.each([
+    ['Chase', 'Transaction Date,Description,Type,Amount\n06/27/2025,Shop,Sale,-12.34'],
+    ['Amex', 'Date,Description,Card Member,Account #,Amount\n06/27/2025,Shop,Example,1234,12.34'],
+    ['Other', '記帳日;摘要;支出 (EUR)\n2025-06-27;商店;12,34'],
+  ])('sends the complete %s CSV to OpenAI and returns editable transaction entries', async (bank, csv) => {
+    const http = fetchReturning(envelope({ receipt: null, warnings: [], transactions: [{ ...input, warnings: [] }] }));
+    const response = await preview(openAi(http), { ...document, fileName: bank + '.csv', mimeType: 'text/csv',
+      dataBase64: Buffer.from('\uFEFF' + csv).toString('base64') });
+    expect(http).toHaveBeenCalledTimes(1);
+    expect(sentBody(http).input[0].content[1]).toEqual({ type: 'input_text', text: csv });
+    expect(response.status).toBe(200);
+    expect(response.body.candidates).toEqual([{ rowId: expect.any(String), input, warnings: [] }]);
+  });
 
   // Input: a provider rejects with a string diagnostic.
   // Expected status code: 503.
@@ -231,10 +238,10 @@ describe('Mocked: POST /api/ledger/imports/preview', () => {
     expect(extract).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
   });
 
-  // Input: two in-flight extractions followed by requests to each preview endpoint.
+  // Input: two in-flight extractions followed by further requests to the preview endpoint.
   // Expected status code: 503 while busy, 200 after either slot is released.
-  // Expected behavior: both routes share the same concurrency limit.
-  // Expected output: busy diagnostic, then a successful local preview.
+  // Expected behavior: recognition requests share one concurrency limit.
+  // Expected output: busy diagnostic, then a successful AI preview.
   test('shares and releases the two extraction slots', async () => {
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
@@ -246,17 +253,16 @@ describe('Mocked: POST /api/ledger/imports/preview', () => {
       await gate;
       return extraction;
     };
-    const app = service({ extractor: { extract }, localExtractor: { extract } });
-    const local = (): request.Test => request(app).post('/api/ledger/imports/statement-preview').send(document);
-    const pending = Promise.all([preview(app), local()]);
+    const app = service({ extractor: { extract } });
+    const pending = Promise.all([preview(app), preview(app)]);
     try {
       await bothStarted;
-      for (const result of await Promise.all([preview(app), local()])) {
+      for (const result of await Promise.all([preview(app), preview(app)])) {
         expect(result.status).toBe(503);
         expect(result.body.error).toContain('busy');
       }
     } finally { release(); await pending; }
-    expect((await local()).status).toBe(200);
+    expect((await preview(app)).status).toBe(200);
   });
 
   // Input: valid PDF; mock: the extractor returns one candidate
@@ -279,6 +285,7 @@ describe('Mocked: POST /api/ledger/imports/preview', () => {
   test.each([
     { ...document, mimeType: 'text/html' }, { ...document, mimeType: 'image/png' },
     { ...document, fileName: '../receipt.pdf' }, { ...document, defaultCurrency: 'BAD' },
+    { ...document, mimeType: 'text/csv', dataBase64: Buffer.from([0xff, 0]).toString('base64') },
     { ...document, dataBase64: 'abc%' }, { ...document, dataBase64: '' },
   ])('Rejects unsupported or malformed input %#', async body => {
     const extract = jest.fn();
@@ -460,179 +467,5 @@ describe('Mocked: POST /api/ledger/imports/preview', () => {
     const response = await preview(openAi(fetchReturning(upstream)));
     expect(response.status).toBe(status);
     expect(response.body).not.toHaveProperty('candidates');
-  });
-});
-
-// Interface POST /api/ledger/imports/statement-preview
-describe('Mocked: POST /api/ledger/imports/statement-preview', () => {
-
-  // Input: Amex account names, empty lines, zero charges and a long merchant name from PDF.js.
-  // Expected status code: 200.
-  // Expected behavior: strip only the matching cardmember prefix and skip zero-value rows.
-  // Expected output: four candidates, including the long merchant with a review warning.
-  test('keeps merchant labels independent of overlapping cardmember names', async () => {
-    const rows = amex().map(row => ({ ...row, text: row.text.replace('Example refund', 'ALEX ALEXANDER Example refund')
-      .replace('Example cafe', 'x'.repeat(121)) }));
-    rows.unshift(...['Alex 1-12345', 'Alex Alexander 1-54321', 'Card Ending 1-23456', ''].map(text => ({ text, page: 1 })));
-    rows.push({ page: 6, text: 'New Charges' }, { page: 6, text: '06/01/25 Void $0.00' });
-    statement(rows);
-    const response = await localPreview();
-    expect(response.status).toBe(200);
-    expect(response.body.candidates).toHaveLength(4);
-    expect(response.body.candidates[0].input.merchant).toBe('Example refund');
-    expect(response.body.candidates[1].warnings.join(' ')).toContain('120 characters');
-  });
-
-  // Input: a Chase exchange-rate note without currency information and no repayments.
-  // Expected status code: 200.
-  // Expected behavior: preserve readable FX information without guessing the original currency.
-  // Expected output: billed amounts, unknown-currency note and skipped count zero.
-  test('handles a partial exchange-rate annotation', async () => {
-    const rows = chase().filter(row => !/Payment Thank|CANADIAN DOLLAR/.test(row.text)).map(row => ({
-      ...row, text: row.text.replace('-$27.00', '-$7.00'),
-    }));
-    const index = rows.findIndex(row => row.text.includes('(EXCHG RATE)'));
-    rows.splice(index, 0, { page: 4, text: '(EXCHG RATE)' });
-    statement(rows);
-    const response = await localPreview();
-    expect(response.status).toBe(200);
-    expect(response.body.warnings.join(' ')).toContain('Skipped 0 credit-card repayments');
-    expect(JSON.stringify(response.body.candidates)).toContain('28.00 (currency unreadable)');
-  });
-
-  // Input: a JPEG with a valid image signature.
-  // Expected status code: 415.
-  // Expected behavior: the real local extractor rejects it before calling PDF.js.
-  // Expected output: guidance to use a text PDF.
-  test('rejects images in the local PDF service', async () => {
-    const response = await request(service()).post('/api/ledger/imports/statement-preview').send(jpeg);
-    expect(response.status).toBe(415);
-    expect(response.body.error).toContain('text PDFs');
-  });
-
-  // Exercise the router, coordinate reconstruction and reconciliation with synthetic PDF.js text items.
-  function statement(rows: { text: string; page: number }[], pages = Math.max(...rows.map(row => row.page))) {
-    const destroy = jest.fn();
-    mockGetDocument.mockReturnValueOnce({ destroy, promise: Promise.resolve({
-      numPages: pages,
-      getPage: (number: number) => Promise.resolve({
-        cleanup: jest.fn(),
-        getTextContent: () => Promise.resolve({
-          items: rows.filter(row => row.page === number).flatMap(({ text }, i) => {
-            const y = 800 - i * 10;
-            const [first, ...rest] = text.split(' ');
-            return [{ str: rest.join(' '), transform: [1, 0, 0, 1, 200, y] },
-              { str: first, transform: [1, 0, 0, 1, 20, y] }];
-          }),
-        }),
-      }),
-    }) });
-    return destroy;
-  }
-  function localPreview(): request.Test { return request(service()).post('/api/ledger/imports/statement-preview').send(document); }
-
-  // Input: a multi-page Chase or Amex PDF, with shuffled columns from PDF.js.
-  // Expected status code: 200.
-  // Expected behavior: reconcile all sections and retain foreign spend and refund information.
-  // Expected output: ordered transactions with billed USD amounts, plus one skipped repayment.
-  test.each([
-    { bank: 'Chase', rows: chase, amounts: ['7.00', '10.00', '20.00', '2.00', '1.00'], fx: '28.00 CAD' },
-    { bank: 'Amex', rows: amex, amounts: ['4.00', '3.00', '20.00', '1.00'], fx: '140.00 CNY' },
-  ])('reconciles a $bank statement', async ({ rows, amounts, fx }) => {
-    const destroy = statement(rows());
-    const response = await localPreview();
-    expect(response.status).toBe(200);
-    expect(response.body.candidates.map((c: typeof extraction.candidates[number]) => c.input.amount)).toEqual(amounts);
-    expect(JSON.stringify(response.body.candidates)).toContain(fx);
-    expect(response.body.warnings.join(' ')).toContain('Skipped 1');
-    expect(destroy).toHaveBeenCalledTimes(1);
-  });
-
-  // Input: a damaged, oversized, unrecognized or unreconciled PDF.
-  // Expected status code: 422.
-  // Expected behavior: reject the document and always release the loading task.
-  // Expected output: the specific diagnostic and no preview rows.
-  test.each([
-    { rows: [{ page: 1, text: '' }], pages: 21, error: '20 PDF pages' },
-    { rows: [{ page: 1, text: 'x'.repeat(500001) }], error: 'too much text' },
-    { rows: [{ page: 1, text: 'Unknown bank' }], error: 'not recognized' },
-    { rows: chase().filter(row => !row.text.includes('dollars')), error: 'USD billing' },
-    { rows: chase().map(row => ({ ...row, text: row.text.replace('01/09/25', 'unknown') })), error: 'closing date' },
-    { rows: chase().map(row => ({ ...row, text: row.text.replace('12/28 Example', '12/32 Example') })), error: 'invalid date' },
-    { rows: chase().map(row => ({ ...row, text: row.text.replace('12/28 Example', '06/28 Example') })), error: 'period' },
-    { rows: chase().map(row => ({ ...row, text: row.text.replace('cafe 10.00', 'cafe unreadable') })), error: 'reconcile' },
-    { rows: chase().filter(row => !row.text.includes('Fees Charged')), error: 'reconcile' },
-    { rows: chase().map(row => ({ ...row, text: row.text.replace('cafe 10.00', 'cafe 999999999999999.00') })), error: 'too large' },
-    { rows: [...chase().slice(0, 7), { page: 2, text: 'ACCOUNT ACTIVITY' }, { page: 2, text: 'PURCHASE' },
-      ...Array.from({ length: 201 }, () => ({ page: 2, text: '01/02 Cafe 1.00' }))], error: '200 transactions' },
-  ])('rejects an unsupported statement %#', async ({ rows, pages, error }) => {
-    const destroy = statement(rows, pages);
-    const response = await localPreview();
-    expect(response.status).toBe(422);
-    expect(response.body.error).toContain(error);
-    expect(response.body).not.toHaveProperty('candidates');
-    expect(destroy).toHaveBeenCalledTimes(1);
-  });
-
-  // Input: PDF.js rejects a damaged PDF.
-  // Expected status code: 422.
-  // Expected behavior: release the document and hide the parser's internal details.
-  // Expected output: guidance for an unreadable document.
-  test('releases a damaged PDF after the parser fails', async () => {
-    const destroy = jest.fn();
-    mockGetDocument.mockImplementationOnce(() => ({ promise: Promise.reject(new Error('damaged')), destroy }));
-    const response = await localPreview();
-    expect(response.status).toBe(422);
-    expect(response.body.error).toContain('cannot be read locally');
-    expect(destroy).toHaveBeenCalledTimes(1);
-  });
-
-  // Input: valid PDF; mock: the local extractor succeeds, then fails to reconcile; the AI extractor is a spy
-  // Expected status code: 200, then 422
-  // Expected behavior: local preview never calls AI, even after a local failure
-  // Expected output: { candidates, warnings }, then an error mentioning "reconcile"
-  test('Never calls AI, including when local extraction fails', async () => {
-    const ai = jest.fn();
-    const local = jest.fn().mockResolvedValue(extraction);
-    const app = service({ extractor: { extract: ai }, localExtractor: { extract: local } });
-    const result = await request(app).post('/api/ledger/imports/statement-preview').send(document);
-    expect(result.status).toBe(200);
-    expect(result.body).toEqual(extraction);
-    expect(result.headers['cache-control']).toBe('no-store');
-    local.mockRejectedValueOnce(new LedgerServiceError(422, 'Could not reconcile statement totals.'));
-    const failed = await request(app).post('/api/ledger/imports/statement-preview').send(document);
-    expect(failed.status).toBe(422);
-    expect(failed.body.error).toContain('reconcile');
-    expect(ai).not.toHaveBeenCalled();
-  });
-
-  // Input: 20 empty requests, then another, then an AI preview; mock: both extractors
-  // Expected status code: 400 twenty times, then 429; the AI preview is still accepted for validation (400)
-  // Expected behavior: the local statement cap is independent of the AI cap
-  // Expected output: rate-limit error with Retry-After and no retryAfterSeconds field
-  test('Limits local previews independently of AI previews', async () => {
-    const app = service();
-    for (let index = 0; index < 20; index++) {
-      expect((await request(app).post('/api/ledger/imports/statement-preview').send({})).status).toBe(400);
-    }
-    const blocked = await request(app).post('/api/ledger/imports/statement-preview').send({});
-    expect(blocked.status).toBe(429);
-    expect(blocked.headers['retry-after']).toBeDefined();
-    expect(blocked.body).not.toHaveProperty('retryAfterSeconds');
-    expect((await preview(app, {})).status).toBe(400);
-  });
-
-  // Input: valid PDF; mock: the local extractor throws an unexpected error
-  // Expected status code: 500
-  // Expected behavior: internal details are hidden
-  // Expected output: generic error without the internal message
-  test('Hides unexpected local extractor errors', async () => {
-    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    try {
-      const app = service({ localExtractor: { extract: jest.fn().mockRejectedValue(new Error('internal parser path')) } });
-      const res = await request(app).post('/api/ledger/imports/statement-preview').send(document);
-      expect(res.status).toBe(500);
-      expect(JSON.stringify(res.body)).not.toContain('internal parser path');
-    } finally { log.mockRestore(); }
   });
 });

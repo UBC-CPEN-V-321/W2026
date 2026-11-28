@@ -4,7 +4,7 @@ import { useIsolatedMongo } from '../helpers/isolatedMongo';
 import { SessionModel, UserModel } from '../../src/userStore';
 import { registerAccount } from '../helpers/registration';
 
-// Real routing, sessions, MongoDB and local statement parser. No provider is mocked;
+// Real routing, sessions and MongoDB. No provider is mocked;
 // paid OpenAI recognition and the Frankfurter network are not called by these tests.
 useIsolatedMongo('ledger-recognition-test', [SessionModel, UserModel]);
 
@@ -30,7 +30,7 @@ describe('Unmocked: GET /api/ledger/meta', () => {
     const meta = await request(createApp()).get('/api/ledger/meta');
     expect(meta.status).toBe(200);
     expect(meta.body.currencies).toContain('CAD');
-    expect(meta.body.localStatementImportAvailable).toBe(true);
+    expect(meta.body.localStatementImportAvailable).toBe(false);
     expect(meta.body.maxDocumentBytes).toBe(20 * 1024 * 1024);
     expect(meta.body.maxImageBytes).toBe(5 * 1024 * 1024);
   });
@@ -105,25 +105,7 @@ describe('Unmocked: POST /api/ledger/imports/preview', () => {
   });
 });
 
-// Interface POST /api/ledger/imports/statement-preview
-describe('Unmocked: POST /api/ledger/imports/statement-preview', () => {
-  // Input: anonymous request with an empty body
-  // Expected status code: 400
-  // Expected behavior: free local parsing needs no account but still validates the document fields
-  // Expected output: error asking for a valid file name
-  test('Is available without an account', async () => {
-    const res = await request(createApp()).post('/api/ledger/imports/statement-preview').send({});
-    expect(res.status).toBe(400);
-    expect(res.body.error).toContain('valid file name');
-  });
-
-  // Input: 20 KiB body whose bytes are not a PNG
-  // Expected status code: 415
-  // Expected behavior: the document-sized body is accepted and the signature check rejects it
-  // Expected output: error mentioning the file content
-  test('Validates the file signature of a document-sized upload', async () => {
-    const response = await request(createApp()).post('/api/ledger/imports/statement-preview').send(invalidPng());
-    expect(response.status).toBe(415);
-    expect(response.body.error).toContain('file content');
-  });
+test('An older client must update before sending a local-only upload to AI', async () => {
+  const response = await request(createApp()).post('/api/ledger/imports/statement-preview').send({});
+  expect(response.status).toBe(410);
 });

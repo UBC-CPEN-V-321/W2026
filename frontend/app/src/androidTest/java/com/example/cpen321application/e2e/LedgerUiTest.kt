@@ -121,6 +121,11 @@ class LedgerUiTest {
 
     @Test fun csvFilePickerRequiresDuplicateReviewBeforeAtomicImport() {
         awaitDashboard()
+        org.junit.Assume.assumeTrue("This scenario uses live document recognition",
+            InstrumentationRegistry.getArguments().getString("ledgerFullStack") == "true")
+        FullStackUi(compose).register(TestAccount())
+        compose.onNodeWithTag("section-Expenses").performClick()
+        awaitDashboard()
         val currency = currentCurrency()
         createTransaction("7", "expense")
         val today = LocalDate.now(ZoneOffset.UTC).toString()
@@ -133,10 +138,10 @@ class LedgerUiTest {
         compose.onNodeWithText("Choose a file").performClick()
         selectDocumentInPicker(fileName)
         compose.waitUntil(10_000) { compose.activity.hasWindowFocus() }
-        awaitEnabled("Preview CSV")
+        awaitEnabled("Extract with OpenAI")
         compose.onNodeWithTag("ledger-import").performScrollToNode(hasText(fileName))
-        compose.onNodeWithText("Preview CSV").assertIsEnabled().performClick()
-        awaitNotice("Confirm import (2)")
+        compose.onNodeWithText("Extract with OpenAI").assertIsEnabled().performClick()
+        compose.waitUntil(180_000) { compose.onAllNodesWithText("Confirm import (2)").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Confirm import (2)").assertIsNotEnabled()
         compose.onNodeWithTag("ledger-import").performScrollToNode(hasText("Possible duplicate"))
         captureIfRequested("ledger-import-review")
