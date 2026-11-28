@@ -4,6 +4,7 @@
 
 | Date | Description |
 | --- | --- |
+| 11/28/2026 | Updated the CSV import test, which now signs in and uses OpenAI recognition instead of the on-device CSV preview. |
 | 11/27/2026 | Added backend NFR tests for NFR-1 Access Control and Privacy and NFR-2 Real-Time Responsiveness, with how each was verified and the execution log. |
 | 11/20/2026 | Verified 100% combined backend coverage for all four Jest metrics and refreshed the per-suite results and screenshots. |
 | 11/02/2026 | Creation of this file. Reporting E2E testing results for Feature 1 and backend testing results for Bill Import component. |
@@ -106,7 +107,7 @@ Project Description section 9 requires GUI end-to-end tests for the three main f
 
 | Feature | Existing implementation | What remains to verify |
 | --- | --- | --- |
-| Personal ledger | LedgerUiTest: 6 UI-only tests for navigation, manual entry/edit/delete, draft recreation, CSV review and filtered deletion | Existing local flows are implemented. Live receipt/PDF recognition, FX and cloud-save GUI flows are not demonstrated by this class. Historic import restoration is covered separately by `LedgerHistoricImportsIntegrationTest`. |
+| Personal ledger | LedgerUiTest: 6 UI-only tests for navigation, manual entry/edit/delete, draft recreation, CSV review and filtered deletion | The CSV test runs only in the full-stack run, because it uses live OpenAI recognition. Receipt/PDF recognition, FX and cloud-save GUI flows are not demonstrated by this class. Historic import restoration is covered separately by `LedgerHistoricImportsIntegrationTest`. |
 | Group expenses | GroupBillFullStackE2eTest: 1 app + Node + MongoDB flow | Existing create/join/add-bill success flow is implemented. The success flow passed again on 2026-11-20; remaining formal-use-case failure scenarios still need coverage review. |
 | Let's Go Dutch | LetsGoDutchFullStackE2eTest: 1 app + Node + MongoDB + Socket.IO flow | Existing claim/live-update/finalize success flow is implemented. The repaired 2026-11-20 run passed the full flow; remaining failure/recovery scenarios still need coverage review. |
 
@@ -167,7 +168,7 @@ These exercise local UI/SQLite behavior through the rendered app. Each test uses
 | expensesTabReturnsToDashboardAndReselectionResetsEditor | **UC-F1-04 1; UC-F1-05 1:** Add → enter 42 → Me → Expenses; the dashboard returns. Open Add again → reselect Expenses; the dashboard returns again. | PASS (2026-11-27) |
 | createEditAndDeleteTransactionThroughTheUi | **UC-F1-04 1–3:** Enter amount/merchant → Save; the dashboard shows the saved amount.<br>**UC-F1-05 2:** Open the row → change amount → Save; the dashboard shows the updated amount.<br>**UC-F1-05 3–4:** Open Delete → confirm; the deletion notice appears and the record is absent. | PASS (2026-11-27) |
 | draftSurvivesActivityRecreationWithoutSaving | **UC-F1-04 1, 1a:** Enter amount 42 and merchant → recreate the activity; both draft fields survive and no record is saved.<br>**UC-F1-04 1a:** Back → “Discard your changes?” → Discard; the dashboard returns. | PASS (2026-11-27) |
-| csvFilePickerRequiresDuplicateReviewBeforeAtomicImport | **UC-F1-03 1–3; UC-02 1–2:** Create a CSV fixture in Downloads → open the system document picker through “Choose a file” → select the file in the picker → preview two rows and verify duplicate confirmation is disabled.<br>**UC-02 3–8:** Acknowledge the duplicate through its visible checkbox → Confirm; two CSV records are imported, including the explicitly retained duplicate. | PASS (2026-11-27) |
+| csvFilePickerRequiresDuplicateReviewBeforeAtomicImport | **UC-F1-03 1–3; UC-02 1–2:** Register an account → create a CSV fixture in Downloads → open the system document picker through “Choose a file” → select the file in the picker → click “Extract with OpenAI” → review two rows and verify duplicate confirmation is disabled.<br>**UC-02 3–8:** Acknowledge the duplicate through its visible checkbox → Confirm; two CSV records are imported, including the explicitly retained duplicate. | PASS (2026-11-27) with the earlier on-device CSV preview; not rerun since CSV import moved to OpenAI (2026-11-28). |
 | bulkDeleteCanCancelAndDeletesOnlyFilteredSelectedRecords | **UC-F1-05 1:** Create two expenses and one income through the manual-entry UI → enter the merchant in Search → select Expenses; two rows are visible.<br>**UC-F1-05 3, 3a:** Select all shown → Delete → Cancel; the rows remain visible through the UI.<br>**UC-F1-05 3b:** Change the filter through the Expenses/All chips; selection mode clears visibly.<br>**UC-F1-05 3–4:** Filter expenses again → Select all shown → confirm deletion; the expense rows disappear and the income row remains visible. | PASS (2026-11-27) |
 
 `LedgerHistoricImportsIntegrationTest` covers persisted PDF/receipt import reload by constructing a fresh ViewModel directly. It is categorized as integration coverage rather than E2E because the scenario is a state-restoration check without a user-visible flow.

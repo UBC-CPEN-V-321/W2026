@@ -8,6 +8,7 @@
 
 | Change Date | Modified Sections | Rationale |
 | --- | --- | --- |
+| 2026-11-28 | 2.1, 2.3, 2.4, 2.6, 3.1, 3.3–3.6, 3.8 | Bank statements, including CSV files, are now read by OpenAI instead of the on-device CSV parser and the backend PDF parser, so the PDF.js dependency and statement-preview route are gone. NFR-3 no longer lists CSV import as an offline action. |
 | 2026-11-28 | 3.7 | Added User lifelines and user-facing interactions to the UC-03 and UC-04 sequence diagrams. |
 | 2026-11-27 | 2.4, 3.4, 3.6 | Internal Component Interfaces now lists only the calls one backend component makes to another, instead of code entry points. Figure 2 adds the three calls it was missing: removeAccountGroups, and validateInput from User Management and Group Bill Splitting. Delete Account now matches the app: it asks for confirmation rather than a password, clears the device ledger, and passes owned groups to the next member. |
 | 2026-11-27 | 2.6, 3.8 | Removed Financial Integrity, because exact shares and safe retries are functional correctness rather than a quality attribute. Access Control and Privacy and Real-Time Responsiveness are now NFR-1 and NFR-2. Added a justification to NFR-1 and removed the Current boundary column. Added NFR-3 Offline Availability. |
@@ -43,7 +44,7 @@ Personal records are kept on the device. Signed-in users can manually save their
 | Feature | Implemented scope | Planned extension |
 | --- | --- | --- |
 | **Authentication and Account Management** — supporting functionality | Username/password and Google registration and sign-in; explicit linking of Google to an existing account; viewing and editing the profile (display name, cropped profile photo, password); revocable sessions; sign-out. | Per-account quotas for paid document recognition. |
-| **Feature 1 — Personal Account Management** | Local income/expense entry, editing and deletion; CSV import on Android; supported text-PDF statement parsing on the backend; optional OpenAI receipt/statement recognition for signed-in users; editable import review; duplicate suggestions; historical FX quotes and local conversion; three named manual whole-ledger cloud save slots per account. | Automatic cloud synchronization and merging edits from several devices. |
+| **Feature 1 — Personal Account Management** | Local income/expense entry, editing and deletion; optional OpenAI recognition of receipts and CSV/PDF statements for signed-in users; editable import review; duplicate suggestions; historical FX quotes and local conversion; three named manual whole-ledger cloud save slots per account. | Automatic cloud synchronization and merging edits from several devices. |
 | **Feature 2 — Expense Group Management** | Create and list groups; generate, preview, and accept invitations; rename groups; leave a group; owner removal of members and group deletion; create, edit, and delete shared expenses, entered by hand or from a receipt photo or file through **Add a bill**; tax and tip on every split; Equal, Percentage, and Custom amounts (with an optional meal calculator for GST, extra tax and tip); spending totals and allocated shares; live updates when members or expenses change; sharing a personal expense to groups and importing one's own share (UC-03). | Repayments and net balances, group currency conversion, and settlement-based archival. |
 | **Feature 3 — Let's Go Dutch** | Start a split session from a reviewed itemized receipt, typed or recognized through **Add a bill**; claim and release item units; tax and tip shared in proportion to claimed items; live allocation updates; reconnect recovery; owner finalization into one group expense. | None. |
 
@@ -64,7 +65,7 @@ Figure 1 shows every use case in Section 2.4, its actors, and the external syste
 | **Group Member** | An Authenticated User included in an active group can view its expenses, create expenses, share a personal expense to the group, import their own share, generate invitations, rename the group, leave the group, and claim or release receipt items in a split session. They can edit or delete a shared expense they created. |
 | **Group Owner** | Group owner can remove members, delete the group, edit or delete any expense in it, and start and finalize split sessions. Leaving as the owner deletes the group.|
 | **Google Authentication** | Provides Google identity evidence verified by User Management. Ledger issues its own session after verification. |
-| **OpenAI Document Recognition** | Extracts transaction suggestions from explicitly submitted images/PDFs. Current receipt extraction returns a transaction for the receipt total, not claimable item units; split-session items are entered manually. |
+| **OpenAI Document Recognition** | Extracts transaction suggestions from explicitly submitted images, PDFs and CSV files. Current receipt extraction returns a transaction for the receipt total, not claimable item units; split-session items are entered manually. |
 | **Exchange-rate Service (Frankfurter / ECB)** | Supplies historical exchange-rate quotes. Expense Management uses those quotes to calculate reporting-currency amounts on Android. |
 
 ### 2.4. Use Case Descriptions
@@ -84,7 +85,7 @@ Figure 1 shows every use case in Section 2.4, its actors, and the external syste
 | Use case | Description |
 | --- | --- |
 | **Import a Receipt (UC-01)** | While signed in, choose **Add a bill**, then take a receipt photo or choose an image or PDF. Images are compressed on the device to 5 MiB; PDFs can be up to 20 MB. The backend sends the document to OpenAI Document Recognition, which returns the transaction and, for a single receipt, its items, tax and tip. The user checks and corrects the result before anything is saved: a personal bill is saved to the device after confirmation, and a group bill opens the group expense form with the receipt filled in. |
-| **Import a Bank Statement** | Choose a CSV file, which is parsed on the device, or a text PDF from a supported bank, which the backend parses without AI and checks against the statement totals. OpenAI extraction is available as an explicit alternative. Up to 200 rows appear for review; only the selected, valid rows are saved. |
+| **Import a Bank Statement** | While signed in, choose a CSV or PDF statement and click **Extract with OpenAI**. OpenAI Document Recognition reads the rows, whatever the bank or column layout. Up to 200 rows appear for review; only the selected, valid rows are saved. |
 | **Manually Add an Entry** | Enter an income or expense with amount, currency, date, merchant, category and optional notes. The form points out invalid fields, and the entry is saved on the device. |
 | **Edit Personal Record** | Open a record to change its amount, currency, date, merchant, category or notes, then save. A revision check stops an edit from overwriting a newer version. A record already shared to a group is a separate copy, so later edits do not reach the group. |
 | **Delete Personal Record** | Delete a record from its screen, or select several and delete them together after confirmation. Deleted records are removed from the device. A copy already shared to a group stays in the group. |
@@ -249,9 +250,9 @@ Figure 1 shows every use case in Section 2.4, its actors, and the external syste
 
 | Requirement | Target and rationale |
 | --- | --- |
-| **NFR-1 — Access Control and Privacy** | Every protected request/subscription must verify identity and ownership/membership. Release traffic must use HTTPS and live traffic WSS. Recognition requires explicit submission.<br><br>**Why:** Ledger holds users' spending and what group members owe each other, and receipts can show card digits, names and addresses. Without these checks, a signed-in user could read or change the expenses of a group they do not belong to, and unencrypted traffic would expose session tokens and amounts on public Wi-Fi. Explicit submission means a document reaches OpenAI only when the user chooses to send it. |
+| **NFR-1 — Access Control and Privacy** | Every protected request/subscription must verify identity and ownership/membership. Release traffic must use HTTPS and live traffic WSS. Recognition requires explicit submission.<br><br>**Why:** Ledger holds users' spending and what group members owe each other, and receipts and bank statements can show card digits, names and addresses. Without these checks, a signed-in user could read or change the expenses of a group they do not belong to, and unencrypted traffic would expose session tokens and amounts on public Wi-Fi. Explicit submission means a document reaches OpenAI only when the user chooses to send it. |
 | **NFR-2 — Real-Time Responsiveness** | In a split session at the backend's limits (100 group members, 200 item units), at least 95% of accepted claims and releases should appear on the other members' screens within 1 second. A member whose connection drops should see the current server state within 5 seconds after the network returns.<br><br>**Why these numbers:** 100 members and 200 units are the largest group and session the backend accepts, so the target covers every case the app allows. 1 second is the longest delay that keeps the user's flow of thought uninterrupted, even though the delay is noticed (Nielsen, *Usability Engineering*, 1993). Members claim items at the same table, so a slower update invites two people to tap the same item. 95% rather than every update, because mobile networks occasionally delay a message; a late update never produces a wrong result, since the backend accepts only one owner per unit and the recovery path repairs the screen. A dropped connection is shown on screen and pauses claims, so recovery must finish well inside the 10 seconds a user keeps attention on a waiting task (same source); 5 seconds leaves half of that as margin. The app meets it with a 3-second snapshot poll plus up to 2 seconds for that request over a mobile connection (Section 3.8). |
-| **NFR-3 — Offline Availability** | With no network connection, the user can add, edit, delete and view personal records and import a CSV file, as long as each record is in the base currency or its exchange rate is already cached. Each change is saved on the device as soon as the user confirms it.<br><br>**Why:** Users record a purchase right after paying, often in a store, on transit or abroad without roaming, where the signal is weak or missing. If saving needed the server, they would have to remember the expense and enter it later, and forgotten entries make the ledger wrong. |
+| **NFR-3 — Offline Availability** | With no network connection, the user can add, edit, delete and view personal records, as long as each record is in the base currency or its exchange rate is already cached. Each change is saved on the device as soon as the user confirms it.<br><br>**Why:** Users record a purchase right after paying, often in a store, on transit or abroad without roaming, where the signal is weak or missing. If saving needed the server, they would have to remember the expense and enter it later, and forgotten entries make the ledger wrong. |
 
 ## 3. Design Specification
 
@@ -274,7 +275,7 @@ Ledger’s backend is deployed as a single Express/TypeScript application organi
 
 #### Bill Import
 
-- Bill Import validates uploaded files, parses supported text-based PDF statements, uses OpenAI to suggest transactions for user review, and retrieves and validates historical exchange rates from Frankfurter (ECB data). Keeping file parsing and external API calls here lets Expense Management focus on reviewing and saving transactions.
+- Bill Import validates uploaded files, uses OpenAI to suggest transactions from receipts and CSV/PDF statements for user review, and retrieves and validates historical exchange rates from Frankfurter (ECB data). Keeping file parsing and external API calls here lets Expense Management focus on reviewing and saving transactions.
 
 ### 3.2. Databases and State Ownership
 
@@ -291,7 +292,6 @@ Android SQLite stores the working personal ledger on the device so users can rec
 | **Google Authentication** | `verifyGoogleToken(idToken, audience)` uses `google-auth-library` to verify Google tokens and obtain verified identity evidence. | Used by User Management; Ledger issues its own session rather than using the Google token as a group API session. |
 | **OpenAI Document Recognition** | `OpenAiDocumentExtractor.extract(file, defaultCurrency): Promise<Extraction>` calls the Responses API with structured transaction output. | Used by Bill Import after explicit submission by a signed-in user. Requires backend-only configuration. Current receipt output is a transaction total, not an itemized claiming model. |
 | **Exchange-rate Service (Frankfurter / ECB)** | `FrankfurterFxProvider.quote(from, to, date): Promise<ExchangeQuote>` requests historical rates from Frankfurter. | Implemented. Returns `{rate, date, source}`; Expense Management performs amount conversion. A prior effective date is accepted only within the configured seven-day tolerance. |
-| **PDF.js (`pdfjs-dist`)** | `extractStatement(file)` parses supported text-PDF statement layouts and checks reconciliation within Ledger's backend process. | Implemented for supported Chase/Amex layouts. No external AI request; this is not offline Android PDF parsing or universal PDF/OCR support. |
 
 ### 3.4. Main Interfaces
 
@@ -363,9 +363,9 @@ Amounts travel as decimal text. `splitMode` is `equal`, `percentage`, `adjusted`
 | `GET /api/ledger/meta` | None | 200 `{currencies, categories, documentImportAvailable, localStatementImportAvailable, maxDocumentBytes, maxImageBytes}`. |
 | `GET /api/ledger/exchange` | `from, to, date=YYYY-MM-DD` | 200 `ExchangeQuote` for a date from 1999-01-04 to today (UTC); a rate, not a converted amount. |
 | `POST /api/ledger/imports/preview` | `fileName, mimeType, dataBase64, defaultCurrency`; session | 200 `Extraction` from OpenAI, with `receipt {subtotal, tax, tip, items[{name, quantity, unitPrice}]}` for a single receipt; no database write. 401 without a valid session. |
-| `POST /api/ledger/imports/statement-preview` | Same payload | 200 `Extraction` from the backend text-PDF parser, without AI. |
+| `POST /api/ledger/imports/statement-preview` | Any | 410 `{error}`; retired. Statements now use `/imports/preview`. |
 
-Images are limited to 5 MiB and PDFs to 20 MiB, and files must have a JPEG, PNG, WebP or PDF signature. The two document routes allow two concurrent extractions in total and have separate rate limits.
+Images are limited to 5 MiB, and PDFs and CSV files to 20 MiB. Files must have a JPEG, PNG, WebP or PDF signature, or be UTF-8 CSV text. The preview route allows two concurrent extractions.
 
 #### Internal Component Interfaces
 
@@ -415,7 +415,6 @@ Connections pass the Ledger session in `auth.token` or the Authorization header;
 | Mongoose ^9.11.2 | Mongoose defines MongoDB schemas and indexes for groups, expenses, and split sessions and supports conditional updates and aggregation. Compared with using the MongoDB driver directly, it keeps document definitions and validation close to the models while still allowing database-level updates for operations such as exclusive item claims. Its `sanitizeFilter` option, together with explicit validation of every identifier, keeps client input from becoming MongoDB query operators. This replaced the separate mongo-sanitize package, which only stripped operators and could not check that an identifier was well formed. |
 | google-auth-library 11.1.0 | The backend verifies Google ID-token signatures, audience, issuer, and expiry with this library. Compared with implementing Google token verification from scratch, the library handles Google’s signing keys and token checks while Ledger remains responsible for issuing its own sessions. |
 | Node crypto | Node crypto supplies scrypt password hashing with salts, secure random session and invitation tokens, and SHA-256 token hashes. Its built-in primitives cover these needs without adding separate hashing and token-generation packages. |
-| pdfjs-dist 6.4.299 | PDF.js extracts text from supported bank-statement PDFs on the backend. Compared with routing text PDFs through OCR or AI recognition, reading the existing text layer keeps statement parsing independent of the receipt-recognition provider. |
 | Socket.IO 4.8.3 and Android client 2.1.2 | Socket.IO delivers authenticated live split updates over `/dutch`, with WSS in release. Compared with periodic polling alone, it can push accepted changes to connected members as they happen. Compared with raw WebSocket, it supplies namespaces, events, and client reconnection. Ledger handles recovery of missed state with snapshots. |
 | dotenv | dotenv loads backend settings from a local `.env` file into environment variables. Compared with hard-coding values or maintaining a separate development configuration format, it lets local development and deployment use the same setting names, with secrets supplied outside application code. |
 | Jest, Supertest, mongodb-memory-server | Jest runs domain and interface tests, Supertest sends requests through the Express routes, and mongodb-memory-server provides isolated MongoDB instances. Compared with mock-only tests, this setup exercises MongoDB-specific behavior such as unique indexes and conditional updates without relying on a shared database. |
@@ -427,7 +426,7 @@ In Figure 2, an arrow from A to B means A calls an interface defined in B; the l
 
 ![Ledger dependency diagram](images/requirements-and-design/dependency-diagram.png)
 
-**Figure 2 — Dependency diagram.** PDF.js (pdfjs-dist) runs inside Bill Import, so it has no separate box.
+**Figure 2 — Dependency diagram.**
 
 ### 3.7. Sequence Diagrams
 
@@ -457,9 +456,9 @@ In Figure 2, an arrow from A to B means A calls an interface defined in B; the l
 
 Protected APIs and live connections validate session credentials and expiry. Group operations require active membership; owner actions and expense changes enforce role permissions. Members can retrieve only their own personal-entry share and operation results. Live delivery rechecks session and membership, immediately excluding removed members.
 
-Personal records are stored locally in SQLite. Recognition requires explicit submission and validates upload size/type; the OpenAI key remains server-side, and uploaded documents are not persisted. CSV parsing runs on-device, while supported text PDFs can be parsed on the backend without external AI.
+Personal records are stored locally in SQLite. Recognition requires explicit submission and validates upload size/type; the OpenAI key remains server-side, and uploaded documents are not persisted. Bank statements, including CSV files, go through the same explicit recognition.
 
-Paid recognition requires sign-in and applies rate and concurrency limits; per-account quotas remain planned. Guest FX, metadata, and text-PDF routes are rate-limited. Release connections require HTTPS/WSS.
+Paid recognition requires sign-in and applies rate and concurrency limits; per-account quotas remain planned. Guest FX routes are rate-limited. Release connections require HTTPS/WSS.
 
 #### NFR-2 — Real-Time Responsiveness
 
@@ -476,4 +475,4 @@ The 1-second delivery and 5-second recovery targets have not yet been measured a
 
 #### NFR-3 — Offline Availability
 
-Personal records are stored in an on-device SQLite database, and each save, edit, delete or import runs in one local transaction. CSV parsing runs on the device. A record in another currency uses the cached exchange rate when one exists. Only an uncached exchange rate, document recognition, cloud backups and group features call the backend.
+Personal records are stored in an on-device SQLite database, and each save, edit, delete or import runs in one local transaction. A record in another currency uses the cached exchange rate when one exists. Only an uncached exchange rate, document recognition (including CSV statements), cloud backups and group features call the backend.
