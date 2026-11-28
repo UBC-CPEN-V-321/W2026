@@ -90,8 +90,8 @@ internal fun AccountSettingsScreen(session: Session, onSaved: (Account) -> Unit,
     if (sensitive) {
         if (usesPasswordSignIn) PasswordSettingField("Current password", currentPassword, { currentPassword = it }, !request.working,
             if (attempted && currentPassword.isEmpty()) "Confirm your current password." else null)
-        else Text(t("Saving an email or password change will ask you to confirm your linked Google account."), style = MaterialTheme.typography.bodySmall)
-        Text(t("Changing your email or password signs out your other Ledger sessions."), style = MaterialTheme.typography.bodySmall)
+        else Text(t("Saving an email or password change will ask you to confirm your linked Google account."), style = MaterialTheme.typography.bodyMedium)
+        Text(t("Changing your email or password signs out your other Ledger sessions."), style = MaterialTheme.typography.bodyMedium)
     }
     PrimaryBarButton(onClick = { save() }, enabled = !request.working && dirty, modifier = Modifier.fillMaxWidth().testTag("save-account")) {
         Text(if (request.working) t("Saving…") else t("Save changes"))

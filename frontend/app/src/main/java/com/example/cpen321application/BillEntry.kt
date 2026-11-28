@@ -147,6 +147,6 @@ internal fun BillPrefillNotes(bill: BillPrefill, currency: String) {
             color = MaterialTheme.colorScheme.error, modifier = Modifier.fillMaxWidth())
     }
     bill.warnings.distinct().forEach { warning ->
-        Text(tf("Review: %1\$s", t(warning)), style = MaterialTheme.typography.bodySmall)
+        Text(tf("Review: %1\$s", t(warning)), style = MaterialTheme.typography.bodyMedium)
     }
 }

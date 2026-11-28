@@ -136,12 +136,12 @@ private fun ImportRowCard(index: Int, review: LedgerRowReview, model: LedgerView
                 Surface(color = MaterialTheme.colorScheme.errorContainer, shape = PanelShape, border = inkBorder()) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(t("Needs correction"), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
-                        review.errors.values.forEach { message -> Text("• ${t(message)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer) }
+                        review.errors.values.forEach { message -> Text("• ${t(message)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer) }
                     }
                 }
             }
             row.warnings.distinct().forEach { warning ->
-                Text(tf("Review: %1\$s", t(warning)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tf("Review: %1\$s", t(warning)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (review.duplicates.isNotEmpty()) {
                 Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = PanelShape, border = inkBorder()) {
@@ -156,7 +156,7 @@ private fun ImportRowCard(index: Int, review: LedgerRowReview, model: LedgerView
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
                             }
                         }
-                        Text(t("Uncheck the row to skip it, or acknowledge below if this is a separate transaction."), style = MaterialTheme.typography.bodySmall,
+                        Text(t("Uncheck the row to skip it, or acknowledge below if this is a separate transaction."), style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onTertiaryContainer)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = row.acknowledgeDuplicate, enabled = !model.busy && row.selected,
@@ -179,7 +179,7 @@ private fun ImportSourceCard(model: LedgerViewModel, chooseFile: () -> Unit, tak
             BarButton(enabled = !model.busy, onClick = chooseFile, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text(t("Choose a file")) }
             BarButton(enabled = !model.busy, onClick = takePhoto, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text(t("Take a photo")) }
             BarButton(enabled = !model.busy, onClick = model.bills::enterManually, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text(t("Enter manually")) }
-            Text(t("Files up to 20 MB"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(t("Files up to 20 MB"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

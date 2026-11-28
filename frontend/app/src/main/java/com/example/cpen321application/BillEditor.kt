@@ -273,7 +273,7 @@ private fun LetsGoDutchButton(busy: Boolean, canStart: Boolean, onClick: () -> U
         Text(t("Let’s Go Dutch"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
     Text(if (canStart) t("Each person claims their items. Tax and tip follow what they claim.")
-        else t("Only the group owner can start Let’s Go Dutch."), style = MaterialTheme.typography.bodySmall)
+        else t("Only the group owner can start Let’s Go Dutch."), style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
@@ -408,29 +408,29 @@ private fun BillTotals(draft: BillDraft, calc: BillCalculation, currency: String
     if (calc.total != null && calc.amounts == null) Text(t("Tax and tip must be valid and smaller than the total."), color = MaterialTheme.colorScheme.error)
     if (draft.mode == "custom" && !draft.legacy && draft.receiptSplit) calc.amounts?.let { amounts ->
         Text(tf("Assigned before tax: %1\$s of %2\$s", Money.display(calc.assignedCents, currency), Money.display(amounts.subtotalCents, currency)))
-        Text(t("Tax and tip are shared in proportion to each person's amount."), style = MaterialTheme.typography.bodySmall)
+        Text(t("Tax and tip are shared in proportion to each person's amount."), style = MaterialTheme.typography.bodyMedium)
     }
     if (draft.mode == "custom" && !draft.legacy && mealTotals != null) {
         Text(tf("Subtotal: %1\$s", Money.display(mealTotals.subtotal, currency)))
         Text(tf("Tax: %1\$s · Tip: %2\$s", Money.display(mealTotals.tax, currency), Money.display(mealTotals.tip, currency)))
     }
     when (draft.mode) {
-        "equal" -> Text(t("Extra cents go to members in a fixed order so the split always matches the total."), style = MaterialTheme.typography.bodySmall)
+        "equal" -> Text(t("Extra cents go to members in a fixed order so the split always matches the total."), style = MaterialTheme.typography.bodyMedium)
         "percentage" -> {
             Text(tf("Assigned: %1\$s%% / 100.00%%", Money.format((calc.percentageValues.sumOf { it.second }).toLong())))
-            Text(t("Enter 0–100% per member, with up to two decimals. Extra cents go to the largest fractional shares; ties use a fixed member order."), style = MaterialTheme.typography.bodySmall)
+            Text(t("Enter 0–100% per member, with up to two decimals. Extra cents go to the largest fractional shares; ties use a fixed member order."), style = MaterialTheme.typography.bodyMedium)
             if (!calc.percentageComplete) Text(t("Enter every selected member's percentage. The percentages must total 100%."), color = MaterialTheme.colorScheme.error)
         }
         "adjusted" -> AdjustmentNotes(draft, calc)
     }
     calc.total?.let { Text(tf("Total: %1\$s", Money.display(it, currency)), fontWeight = FontWeight.Bold) }
-    if (!calc.valid) Text(tf("Enter a description and valid amounts for every selected member. Final total must be positive and at most %1\$s.", Money.display(Money.MAX_MINOR, currency)), style = MaterialTheme.typography.bodySmall)
+    if (!calc.valid) Text(tf("Enter a description and valid amounts for every selected member. Final total must be positive and at most %1\$s.", Money.display(Money.MAX_MINOR, currency)), style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
 private fun AdjustmentNotes(draft: BillDraft, calc: BillCalculation) {
     Text(t("Adjustments are set aside first; the rest of the bill is split equally, then each member's adjustment is added back."),
-        style = MaterialTheme.typography.bodySmall)
+        style = MaterialTheme.typography.bodyMedium)
     val total = calc.total
     if (total == null || draft.selected.isEmpty() || calc.adjustedComplete) return
     val problem = when {
