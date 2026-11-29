@@ -1,7 +1,7 @@
-import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
 import { GroupModel } from '../../src/groupStore';
 import * as stores from '../../src/userStore';
+import { runSeed, useSeedCommand } from '../helpers/seedCommand';
 
 jest.mock('dotenv/config', () => ({}));
 jest.mock('mongoose', () => jest.requireActual<typeof import('mongoose')>('mongoose'));
@@ -9,51 +9,7 @@ jest.mock('mongoose', () => jest.requireActual<typeof import('mongoose')>('mongo
 jest.mock('../../src/userStore', () => jest.requireActual<typeof import('../../src/userStore')>('../../src/userStore'));
 jest.mock('../../src/groupStore', () => jest.requireActual<typeof import('../../src/groupStore')>('../../src/groupStore'));
 
-let mongo: MongoMemoryServer;
-let uri: string;
-const argv = process.argv;
-const env = process.env;
-const exitCode = process.exitCode;
-beforeAll(async () => {
-  mongo = await MongoMemoryServer.create();
-  uri = mongo.getUri('seed-command');
-  await stores.connectDatabase(uri);
-  await stores.mongoUserStore.create({ username: 'owner', displayName: 'Owner' });
-  await stores.mongoUserStore.create({ username: 'guest', displayName: 'Guest' });
-  await stores.disconnectDatabase();
-}, 120000);
-beforeEach(() => { process.env = { ...env, MONGODB_URI: uri }; });
-afterEach(() => {
-  process.env = env;
-  process.argv = argv;
-  process.exitCode = exitCode;
-  jest.restoreAllMocks();
-});
-afterAll(async () => { await stores.disconnectDatabase(); await mongo.stop(); });
-
-async function seed(args: string[], success = false) {
-  process.argv = [...argv.slice(0, 2), ...args];
-  const output = new Promise<string>(resolve => {
-    jest.spyOn(console, 'error').mockImplementationOnce(message => { resolve(String(message)); });
-    jest.spyOn(process.stdout, 'write').mockImplementationOnce(message => {
-      resolve(String(message).trimEnd());
-      return true;
-    });
-  });
-  // On success the message precedes the asynchronous disconnect in finally.
-  const disconnected = new Promise<void>(resolve => {
-    const disconnect = stores.disconnectDatabase;
-    jest.spyOn(stores, 'disconnectDatabase').mockImplementationOnce(async () => {
-      await disconnect();
-      resolve();
-    });
-  });
-  jest.isolateModules(() => { jest.requireActual<typeof import('../../src/seedExpenseGroup')>('../../src/seedExpenseGroup'); });
-  const message = await output;
-  if (success) await disconnected;
-  jest.restoreAllMocks();
-  return message;
-}
+const database = useSeedCommand();
 
 describe('Mocked: seed:expense-group CLI', () => {
   // Input: a legacy account requires migration and the username write fails during startup.
@@ -61,14 +17,14 @@ describe('Mocked: seed:expense-group CLI', () => {
   // Expected behavior: stop seeding and close the database connection.
   // Expected output: the storage diagnostic and no new group.
   test('reports a failed legacy account migration', async () => {
-    await stores.connectDatabase(uri);
+    await stores.connectDatabase(database.uri);
     const legacy = await stores.UserModel.create({ displayName: 'Legacy' });
     await stores.disconnectDatabase();
     jest.spyOn(stores.UserModel, 'updateOne').mockRejectedValueOnce(new Error('migration write failed'));
-    expect(await seed(['Migration', 'CAD', 'owner'])).toBe('migration write failed');
+    expect(await runSeed(['Migration', 'CAD', 'owner'])).toBe('migration write failed');
     expect(process.exitCode).toBe(1);
     expect(mongoose.connection.readyState).toBe(0);
-    await stores.connectDatabase(uri);
+    await stores.connectDatabase(database.uri);
     try {
       expect(await GroupModel.exists({ name: 'Migration' })).toBeNull();
       await stores.UserModel.deleteOne({ _id: legacy._id });
@@ -81,10 +37,10 @@ describe('Mocked: seed:expense-group CLI', () => {
   // Expected output: created and existing messages with the same group ID.
   test('seeds an idempotent group in the isolated database', async () => {
     const args = [' Trip ', 'CAD', ' OWNER ', 'guest'];
-    const created = await seed(args, true);
+    const created = await runSeed(args, true);
     expect(created).toMatch(/^Created group: Trip/);
-    expect(await seed(args, true)).toBe(created.replace('Created', 'Existing'));
-    await stores.connectDatabase(uri);
+    expect(await runSeed(args, true)).toBe(created.replace('Created', 'Existing'));
+    await stores.connectDatabase(database.uri);
     try {
       const groups = await GroupModel.find().lean();
       expect(groups).toHaveLength(1);
@@ -111,7 +67,7 @@ describe('Mocked: seed:expense-group CLI', () => {
     { args: ['Group', 'USD', 'owner', 'Owner'], message: 'Usage:' },
     { args: ['Group', 'USD', 'missing'], message: 'Register this account in the app first: missing' },
   ])('rejects invalid seed request %#', async ({ args, message }) => {
-    expect(await seed(args)).toContain(message);
+    expect(await runSeed(args)).toContain(message);
     expect(process.exitCode).toBe(1);
     expect(mongoose.connection.readyState).toBe(0);
   });
@@ -123,7 +79,7 @@ describe('Mocked: seed:expense-group CLI', () => {
   test.each([true, false])('reports a startup error, missing URI=%s', async missing => {
     if (missing) delete process.env.MONGODB_URI;
     else jest.spyOn(stores, 'connectDatabase').mockRejectedValueOnce('offline');
-    expect(await seed(['Group', 'CAD', 'owner'])).toContain(missing ? 'Set MONGODB_URI' : 'offline');
+    expect(await runSeed(['Group', 'CAD', 'owner'])).toContain(missing ? 'Set MONGODB_URI' : 'offline');
     expect(process.exitCode).toBe(1);
   });
 });

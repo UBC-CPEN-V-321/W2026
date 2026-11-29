@@ -39,33 +39,11 @@ internal object GroupExpenseApi : GroupExpenseReader {
     }
 
     override fun summary(token: String, groupId: String): GroupExpenseSummary {
-        val json = AccountApi.request("GET", "/api/groups/$groupId/summary", token = token)
-        return parseSummary(json)
+        return parseGroupSummary(AccountApi.request("GET", "/api/groups/$groupId/summary", token = token))
     }
 
     override fun openSplits(token: String, groupId: String): List<GroupSplitSession> =
         GroupLiveSplitApi.snapshot(token, groupId).splitSessions.filter { it.status != "finalized" }
-
-    internal fun parseSummary(json: JSONObject): GroupExpenseSummary {
-        val group = json.getJSONObject("group")
-        val digits = Money.digits(group.getString("currency"))
-        val members = group.getJSONArray("members")
-        val expenses = json.getJSONArray("expenses")
-        return GroupExpenseSummary(
-            parseExpenseGroup(group),
-            List(members.length()) { members.getJSONObject(it).let { m -> GroupMember(m.getString("id"), m.getString("displayName"), m.optString("role", "member")) } },
-            json.getLong("totalCents"), json.getInt("expenseCount"), parseShares(json.getJSONArray("memberShares")),
-            List(expenses.length()) {
-                val bill = expenses.getJSONObject(it)
-                GroupBill(bill.getString("id"), bill.getString("description"), bill.getLong("amountCents"),
-                    bill.getString("paidBy"), bill.getString("splitMode"), bill.getString("createdAt"), parseShares(bill.getJSONArray("shares")),
-                    bill.optBoolean("canEdit"), bill.optInt("revision"),
-                    bill.optLong("subtotalCents", bill.getLong("amountCents")), bill.optLong("taxCents"), bill.optLong("tipCents"), parseMeal(bill.optJSONObject("customCalculation"), digits),
-                    bill.optJSONObject("personalEntry")?.optJSONObject("input")?.let(LedgerDatabase::inputFromJson),
-                    bill.optBoolean("importedByMe"))
-            },
-        )
-    }
 
     fun addBill(token: String, groupId: String, input: BillSubmission, requestId: String) {
         val body = billBody(input).put("requestId", requestId)
@@ -88,36 +66,35 @@ internal object GroupExpenseApi : GroupExpenseReader {
     }
 
     private fun billBody(input: BillSubmission): JSONObject {
-        val items = JSONArray()
-        input.shares.forEach { share ->
-            val item = JSONObject().put("userId", share.userId)
-            when (input.splitMode) {
-                "percentage" -> item.put("percentage", Money.format((requireNotNull(share.percentageBasisPoints)).toLong()))
-                // The server recomputes every share from the adjustments; the amount is not sent.
-                "adjusted" -> item.put("adjustment", adjustmentText(requireNotNull(share.adjustmentCents), input.digits).ifEmpty { "0" })
-                else -> item.put("amount", Money.format(share.amountCents, input.digits))
+        val amounts = input.amounts
+        return JSONObject().put("description", input.description)
+            .put("amount", Money.format(amounts.totalCents, input.digits))
+            .put("customCalculation", input.meal?.toJson(input.digits) ?: JSONObject.NULL)
+            .put("subtotal", Money.format(amounts.subtotalCents, input.digits))
+            .put("tax", Money.format(amounts.taxCents, input.digits))
+            .put("tip", Money.format(amounts.tipCents, input.digits))
+            .put("paidBy", input.paidBy).put("splitMode", input.splitMode)
+            .put("shares", JSONArray(input.shares.map { shareJson(it, input) }))
+    }
+
+    // Each mode sends only what the server recomputes the share from.
+    private fun shareJson(share: BillShare, input: BillSubmission): JSONObject {
+        val item = JSONObject().put("userId", share.userId)
+        return when (input.splitMode) {
+            "percentage" -> item.put("percentage", Money.format(requireNotNull(share.percentageBasisPoints).toLong()))
+            "adjusted" -> {
+                val adjustment = adjustmentText(requireNotNull(share.adjustmentCents), input.digits)
+                item.put("adjustment", adjustment.ifEmpty { "0" })
             }
-            items.put(item)
+            else -> item.put("amount", Money.format(share.amountCents, input.digits))
         }
-        return JSONObject().put("description", input.description).put("amount", Money.format(input.amounts.totalCents, input.digits))
-            .put("customCalculation", input.meal?.let { meal -> JSONObject().put("tipRate", meal.tipRate).put("members", JSONArray().also { list -> meal.members.forEach { m -> list.put(JSONObject().put("userId", m.userId).put("subtotal", Money.format(m.subtotalCents, input.digits)).put("extraTaxRate", m.extraTaxRate)) } }) } ?: JSONObject.NULL)
-            .put("subtotal", Money.format(input.amounts.subtotalCents, input.digits)).put("tax", Money.format(input.amounts.taxCents, input.digits))
-            .put("tip", Money.format(input.amounts.tipCents, input.digits))
-            .put("paidBy", input.paidBy).put("splitMode", input.splitMode).put("shares", items)
     }
+}
 
-    private fun parseMeal(json: JSONObject?, digits: Int): MealCalculation? {
-        if (json == null) return null
-        val members = json.getJSONArray("members")
-        return MealCalculation(json.getString("tipRate"), List(members.length()) { index ->
-            val m = members.getJSONObject(index)
-            MealMember(m.getString("userId"), Money.parse(m.getString("subtotal"), true, digits)!!, m.getString("extraTaxRate"))
-        })
+private fun MealCalculation.toJson(digits: Int): JSONObject {
+    val people = members.map {
+        JSONObject().put("userId", it.userId).put("subtotal", Money.format(it.subtotalCents, digits))
+            .put("extraTaxRate", it.extraTaxRate)
     }
-
-    private fun parseShares(items: JSONArray) = List(items.length()) {
-        items.getJSONObject(it).let { share -> BillShare(share.getString("userId"), share.getLong("amountCents"),
-            if (share.has("percentageBasisPoints") && !share.isNull("percentageBasisPoints")) share.getInt("percentageBasisPoints") else null,
-            if (share.has("adjustmentCents") && !share.isNull("adjustmentCents")) share.getLong("adjustmentCents") else null) }
-    }
+    return JSONObject().put("tipRate", tipRate).put("members", JSONArray(people))
 }
