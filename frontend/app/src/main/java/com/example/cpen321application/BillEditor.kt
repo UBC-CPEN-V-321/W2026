@@ -75,35 +75,57 @@ internal class BillDraft {
             extraEnabled == other.extraEnabled && extraRates == other.extraRates &&
             percentages == other.percentages && adjustments == other.adjustments
 
+    // An existing bill wins over a receipt prefill; a new bill without either starts empty.
+    private fun fillAmounts(bill: GroupBill?, prefill: BillPrefill?, digits: Int) {
+        description = bill?.description ?: prefill?.description.orEmpty()
+        amount = bill?.let { Money.format(it.amountCents, digits) } ?: prefill?.total.orEmpty()
+        tax = bill?.taxCents?.takeIf { it > 0 }?.let { Money.format(it, digits) } ?: prefill?.tax.orEmpty()
+        tip = bill?.tipCents?.takeIf { it > 0 }?.let { Money.format(it, digits) } ?: prefill?.tip.orEmpty()
+    }
+
+    // A custom bill without its meal calculation was saved by an older version and keeps its final shares.
+    private fun fillSplit(summary: GroupExpenseSummary, bill: GroupBill?, prefill: BillPrefill?, selfId: String) {
+        receiptSplit = prefill?.hasReceiptDetail == true
+        mode = bill?.splitMode ?: "equal"
+        legacy = bill?.splitMode == "custom" && bill.customCalculation == null
+        tipChoice = bill?.customCalculation?.tipRate ?: "0"
+        paidBy = bill?.paidBy ?: prefill?.paidBy?.ifBlank { null } ?: selfId
+        selected = bill?.shares?.map { it.userId } ?: summary.members.map { it.id }
+    }
+
+    // Every current member gets an input for each mode, so switching modes keeps what was typed.
+    private fun fillMemberInputs(members: List<GroupMember>, bill: GroupBill?, digits: Int) {
+        val meal = bill?.customCalculation?.members.orEmpty().associateBy { it.userId }
+        val shares = bill?.shares.orEmpty().associateBy { it.userId }
+        custom = members.associate { it.id to customText(meal[it.id], shares[it.id], digits) }
+        extraEnabled = members.associate { member ->
+            member.id to (meal[member.id]?.let { Money.parse(it.extraTaxRate, true) != 0L } ?: false)
+        }
+        extraRates = members.associate { it.id to (meal[it.id]?.extraTaxRate ?: "7") }
+        percentages = members.associate { member ->
+            member.id to shares[member.id]?.percentageBasisPoints?.let { Money.format(it.toLong()) }.orEmpty()
+        }
+        adjustments = members.associate { member ->
+            member.id to shares[member.id]?.adjustmentCents?.let { adjustmentText(it, digits) }.orEmpty()
+        }
+    }
+
+    private fun customText(meal: MealMember?, share: BillShare?, digits: Int): String = when {
+        meal != null -> Money.format(meal.subtotalCents, digits)
+        legacy && share != null -> Money.format(share.amountCents, digits)
+        else -> ""
+    }
+
     companion object {
-        fun from(summary: GroupExpenseSummary, bill: GroupBill?, selfId: String, digits: Int, prefill: BillPrefill? = null) = BillDraft().apply {
-            val meal = bill?.customCalculation?.members.orEmpty().associateBy { it.userId }
-            val shares = bill?.shares.orEmpty().associateBy { it.userId }
-            description = bill?.description ?: prefill?.description.orEmpty()
-            amount = bill?.let { Money.format(it.amountCents, digits) } ?: prefill?.total.orEmpty()
-            tax = bill?.taxCents?.takeIf { it > 0 }?.let { Money.format(it, digits) } ?: prefill?.tax.orEmpty()
-            tip = bill?.tipCents?.takeIf { it > 0 }?.let { Money.format(it, digits) } ?: prefill?.tip.orEmpty()
-            receiptSplit = prefill?.hasReceiptDetail == true
-            mode = bill?.splitMode ?: "equal"
-            legacy = bill?.splitMode == "custom" && bill.customCalculation == null
-            tipChoice = bill?.customCalculation?.tipRate ?: "0"
-            paidBy = bill?.paidBy ?: prefill?.paidBy?.ifBlank { null } ?: selfId
-            selected = bill?.shares?.map { it.userId } ?: summary.members.map { it.id }
-            custom = summary.members.associate { member ->
-                member.id to (meal[member.id]?.let { Money.format(it.subtotalCents, digits) }
-                    ?: if (legacy) shares[member.id]?.let { Money.format(it.amountCents, digits) }.orEmpty() else "")
-            }
-            extraEnabled = summary.members.associate { member ->
-                member.id to (meal[member.id]?.let { Money.parse(it.extraTaxRate, true) != 0L } ?: false)
-            }
-            extraRates = summary.members.associate { member -> member.id to (meal[member.id]?.extraTaxRate ?: "7") }
-            percentages = summary.members.associate { member ->
-                member.id to shares[member.id]?.percentageBasisPoints?.let { Money.format(it.toLong()) }.orEmpty()
-            }
-            adjustments = summary.members.associate { member ->
-                member.id to shares[member.id]?.adjustmentCents?.let { adjustmentText(it, digits) }.orEmpty()
-            }
-            expectedRevision = bill?.revision ?: 0
+        fun from(
+            summary: GroupExpenseSummary, bill: GroupBill?, selfId: String, digits: Int, prefill: BillPrefill? = null,
+        ): BillDraft {
+            val draft = BillDraft()
+            draft.fillAmounts(bill, prefill, digits)
+            draft.fillSplit(summary, bill, prefill, selfId)
+            draft.fillMemberInputs(summary.members, bill, digits)
+            draft.expectedRevision = bill?.revision ?: 0
+            return draft
         }
 
         val Saver: Saver<BillDraft, Any> = listSaver(
@@ -131,66 +153,6 @@ internal class BillDraft {
             } },
         )
     }
-}
-
-/** Amounts and shares derived from a [BillDraft]; [valid] says whether it can be saved. */
-internal data class BillCalculation(
-    val total: Long?, val amounts: BillAmounts?, val meal: MealCalculation?, val mealTotals: MealTotals?, val assignedCents: Long,
-    val percentageValues: List<Pair<String, Int>>, val percentageComplete: Boolean,
-    val adjustmentValues: List<Pair<String, Long>>, val adjustedComplete: Boolean,
-    val missingParticipants: List<String>, val shares: List<BillShare>, val valid: Boolean,
-)
-
-// The total with its typed tax and tip; null when they are unreadable or leave no subtotal.
-private fun BillDraft.typedAmounts(total: Long?, digits: Int): BillAmounts? {
-    val taxCents = Money.optional(tax, digits) ?: return null
-    val tipCents = Money.optional(tip, digits) ?: return null
-    if (total == null || total <= taxCents + tipCents) return null
-    return BillAmounts(total, total - taxCents - tipCents, taxCents, tipCents)
-}
-
-// Each person's pretax amount plus their share of the receipt's tax and tip.
-private fun receiptShares(members: List<MealMember>, amounts: BillAmounts?): List<BillShare> {
-    if (amounts == null || members.sumOf { it.subtotalCents } != amounts.subtotalCents) return emptyList()
-    return proportionalShares(members.associate { it.userId to it.subtotalCents }, amounts.taxCents + amounts.tipCents)
-        .map { (id, cents) -> BillShare(id, cents) }
-}
-
-internal fun BillDraft.calculate(summary: GroupExpenseSummary, digits: Int, bill: GroupBill?): BillCalculation {
-    val memberIds = summary.members.map { it.id }
-    val chosen = memberIds.filter { it in selected }
-    val mealMembers = chosen.mapNotNull { id ->
-        Money.parse(custom[id].orEmpty(), true, digits)?.let { MealMember(id, it, if (extraEnabled[id] == true) extraRates[id] ?: "7" else "0") }
-    }
-    val finalTotalMode = usesFinalTotal
-    val meal = if (!finalTotalMode && mealMembers.size == selected.size) MealCalculation(tipChoice, mealMembers) else null
-    val mealTotals = meal?.let { calculateMeal(it) }
-    val total = if (finalTotalMode) Money.parse(amount, digits = digits) else mealTotals?.total
-    val amounts = if (finalTotalMode) typedAmounts(total, digits) else mealTotals?.let { BillAmounts(it.total, it.subtotal, it.tax, it.tip) }
-    val percentageValues = chosen.mapNotNull { id -> percentageBasisPoints(percentages[id].orEmpty())?.let { id to it } }
-    val percentageComplete = percentageValues.size == selected.size && percentageValues.sumOf { it.second } == 10000
-    val adjustmentValues = chosen.mapNotNull { id -> adjustmentCents(adjustments[id].orEmpty(), digits)?.let { id to it } }
-    val adjustedShares = if (total != null && selected.isNotEmpty() && adjustmentValues.size == selected.size)
-        adjustedBillShares(total, adjustmentValues) else null
-    val missingParticipants = selected.filter { it !in memberIds }
-    val shares = when (mode) {
-        "equal" -> if (total != null && selected.isNotEmpty()) equalBillShares(total, selected) else emptyList()
-        "percentage" -> if (total != null && percentageComplete && selected.isNotEmpty()) percentageBillShares(total, percentageValues) else emptyList()
-        "adjusted" -> adjustedShares.orEmpty()
-        "custom" -> when {
-            legacy -> mealMembers.map { BillShare(it.userId, it.subtotalCents) }
-            receiptSplit -> receiptShares(mealMembers, amounts)
-            else -> mealTotals?.shares.orEmpty()
-        }
-        else -> emptyList()
-    }
-    val adjustedComplete = mode != "adjusted" || adjustedShares != null
-    val modeAllowed = mode in listOf("equal", "custom", "percentage") || (mode == "adjusted" && bill?.splitMode == "adjusted")
-    val sharesMatch = total != null && shares.size == selected.size && shares.sumOf { it.amountCents } == total
-    val valid = description.trim().isNotEmpty() && selected.isNotEmpty() && missingParticipants.isEmpty() &&
-        (mode != "percentage" || percentageComplete) && adjustedComplete && modeAllowed && sharesMatch && paidBy in memberIds && amounts != null
-    return BillCalculation(total, amounts, meal, mealTotals, mealMembers.sumOf { it.subtotalCents }, percentageValues, percentageComplete, adjustmentValues,
-        adjustedComplete, missingParticipants, shares, valid)
 }
 
 @Composable
