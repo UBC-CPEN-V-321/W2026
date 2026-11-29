@@ -4,11 +4,40 @@ import { googleCredential, type TokenVerifier } from './googleAuth';
 import { hashPassword, verifyPassword } from './password';
 import { publicUser, requireSession, type AuthenticatedLocals } from './session';
 import { DuplicateAccountError, type AccountUpdate, type SessionStore, type UserRecord, type UserStore } from './userStore';
-import { normalizeDisplayName, normalizeEmail, passwordProblem } from './validation';
+import { normalizeDisplayName, normalizeEmail, PASSWORD_MAX_LENGTH, passwordProblem } from './validation';
 
 const FIELDS = new Set(['displayName', 'email', 'phoneNumber', 'avatarDataUrl', 'newPassword', 'currentPassword', 'googleIdToken']);
 
-function profileChanges(body: Record<string, unknown>): AccountUpdate {
+function phoneNumber(value: unknown): string {
+  if (typeof value !== 'string') throw new Error('Enter a valid phone number.');
+  const phone = value.trim();
+  const digits = phone.replace(/\D/g, '');
+  if (phone && (phone.length > 32 || !/^\+?[0-9 ()-]+$/.test(phone) || !/^\d{7,15}$/.test(digits))) {
+    throw new Error('Use a phone number with 7-15 digits, including the country code.');
+  }
+  return phone;
+}
+
+const JPEG_START = Buffer.from([0xff, 0xd8]);
+const JPEG_END = Buffer.from([0xff, 0xd9]);
+
+function avatarDataUrl(value: unknown): string {
+  if (typeof value !== 'string' || value.length > 180000) throw new Error('Choose a smaller profile photo.');
+  if (value === '') return '';
+  const encoded = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(value)?.[1];
+  if (!encoded) throw new Error('Choose a JPEG profile photo.');
+  const bytes = Buffer.from(encoded, 'base64');
+  if (!bytes.subarray(0, 2).equals(JPEG_START) || !bytes.subarray(-2).equals(JPEG_END) || bytes.toString('base64') !== encoded) {
+    throw new Error('Choose a valid JPEG profile photo.');
+  }
+  return value;
+}
+
+function parseSettings(value: unknown) {
+  const body = (value ?? {}) as Record<string, unknown>;
+  // A JSON array can only contribute numeric keys; an empty object or array has no edits.
+  const keys = Object.keys(body);
+  if (!keys.length || keys.some(key => !FIELDS.has(key))) throw new Error('Provide valid account settings.');
   const changes: AccountUpdate = {};
   if ('displayName' in body) {
     const name = normalizeDisplayName(body.displayName);
@@ -20,34 +49,20 @@ function profileChanges(body: Record<string, unknown>): AccountUpdate {
     if (email === undefined) throw new Error('Enter a valid email address.');
     changes.email = email;
   }
-  if ('phoneNumber' in body) {
-    if (typeof body.phoneNumber !== 'string') throw new Error('Enter a valid phone number.');
-    const phone = body.phoneNumber.trim();
-    const digits = phone.replace(/[^0-9]/g, '');
-    if (phone && (phone.length > 32 || !/^\+?[0-9 ()-]+$/.test(phone) || digits.length < 7 || digits.length > 15)) {
-      throw new Error('Use a phone number with 7-15 digits, including the country code.');
-    }
-    changes.phoneNumber = phone;
+  if ('phoneNumber' in body) changes.phoneNumber = phoneNumber(body.phoneNumber);
+  if ('avatarDataUrl' in body) changes.avatarDataUrl = avatarDataUrl(body.avatarDataUrl);
+  if ('newPassword' in body) {
+    const problem = passwordProblem(body.newPassword);
+    if (problem) throw new Error(problem);
+  } else if (!Object.keys(changes).length) {
+    throw new Error('Provide settings to update.');
   }
-  if ('avatarDataUrl' in body) {
-    const value = body.avatarDataUrl;
-    if (typeof value !== 'string' || value.length > 180000) throw new Error('Choose a smaller profile photo.');
-    if (value) {
-      const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
-      if (!match?.[1]) throw new Error('Choose a JPEG profile photo.');
-      const bytes = Buffer.from(match[1], 'base64');
-      if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9 || bytes.toString('base64') !== match[1]) {
-        throw new Error('Choose a valid JPEG profile photo.');
-      }
-    }
-    changes.avatarDataUrl = value;
-  }
-  return changes;
+  return { body, changes };
 }
 
 async function confirmIdentity(user: UserRecord, body: Record<string, unknown>, verify: TokenVerifier): Promise<boolean> {
   if (user.passwordHash) {
-    return typeof body.currentPassword === 'string' && body.currentPassword.length <= 128 &&
+    return typeof body.currentPassword === 'string' && body.currentPassword.length <= PASSWORD_MAX_LENGTH &&
       await verifyPassword(body.currentPassword, user.passwordHash);
   }
   if (!user.googleId) return false;
@@ -64,29 +79,16 @@ export function accountSettingsRouter(users: UserStore, sessions: SessionStore, 
     res.status(204).end();
   }));
   router.patch('/me', requireSession(users, sessions), asyncHandler(async (req, res) => {
-    const body: unknown = req.body;
-    if (!body || typeof body !== 'object' || Array.isArray(body) || !Object.keys(body).length || Object.keys(body).some(key => !FIELDS.has(key))) {
-      res.status(400).json({ error: 'Provide valid account settings.' }); return;
-    }
-    const input = body as Record<string, unknown>;
     const { user, tokenHash } = res.locals as AuthenticatedLocals;
-    let changes: AccountUpdate;
-    try { changes = profileChanges(input); }
+    let settings: ReturnType<typeof parseSettings>;
+    try { settings = parseSettings(req.body); }
     catch (error) { res.status(400).json({ error: (error as Error).message }); return; }
-    if ('newPassword' in input) {
-      const problem = passwordProblem(input.newPassword);
-      if (problem) { res.status(400).json({ error: problem }); return; }
-    }
-    const sensitive = ('email' in changes && changes.email !== user.email) || 'newPassword' in input;
-    if (sensitive && !await confirmIdentity(user, input, verify)) {
+    const { body, changes } = settings;
+    const sensitive = (changes.email ?? user.email) !== user.email || 'newPassword' in body;
+    if (sensitive && !await confirmIdentity(user, body, verify)) {
       res.status(403).json({ error: user.passwordHash ? 'Your current password is incorrect.' : 'Confirm your identity with the Google account linked to Ledger.' }); return;
     }
-    if (changes.email && changes.email !== user.email) {
-      const existing = await users.findByEmail(changes.email);
-      if (existing && existing.id !== user.id) { res.status(409).json({ error: 'This email address is already in use.' }); return; }
-    }
-    if (typeof input.newPassword === 'string') changes.passwordHash = await hashPassword(input.newPassword);
-    if (!Object.keys(changes).length) { res.status(400).json({ error: 'Provide settings to update.' }); return; }
+    if (typeof body.newPassword === 'string') changes.passwordHash = await hashPassword(body.newPassword);
     try {
       const updated = await users.update(user.id, changes, sensitive ? tokenHash : undefined);
       if (!updated) { res.status(401).json({ error: 'Your session has expired. Please sign in again.' }); return; }

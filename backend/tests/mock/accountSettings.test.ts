@@ -79,9 +79,12 @@ describe('Mocked: PATCH /api/users/me', () => {
   // Expected behavior: the account is unchanged
   // Expected output: error message
   test.each([{}, { id: 'another-user' }, { displayName: '' }, { email: 'bad' }, { phoneNumber: '123' },
-    { phoneNumber: 123456789 }, { displayName: 'invalid\u007fname' },
+    { phoneNumber: 123456789 }, { phoneNumber: '1234567890123456' }, { phoneNumber: '(123) 45A-6789' },
+    { displayName: 'invalid\u007fname' },
     { avatarDataUrl: 'https://external.example/photo.jpg' }, { avatarDataUrl: 'data:image/jpeg;base64,YWJj' },
-    { avatarDataUrl: 'a'.repeat(180001) }, { newPassword: 'short' }])('Rejects invalid updates %#', async changes => {
+    { avatarDataUrl: 'data:image/jpeg;base64,/9j/' }, { avatarDataUrl: 'data:image/jpeg;base64,ANj/2Q==' },
+    { avatarDataUrl: 'data:image/jpeg;base64,/9j/2R==' }, { avatarDataUrl: 'a'.repeat(180001) },
+    { newPassword: 'short' }])('Rejects invalid updates %#', async changes => {
     const { app, auth, stores } = await setup();
     const before = JSON.stringify(stores.userList);
     const res = await patch(app, auth, changes);
