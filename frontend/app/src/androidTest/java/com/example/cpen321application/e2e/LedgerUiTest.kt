@@ -61,6 +61,8 @@ import java.time.ZoneOffset
 class LedgerUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private val merchant = "Ledger UI ${UUID.randomUUID()}"
+    private var previousSession: Session? = null
+    private var importSession: Session? = null
     private var savedTransactions = false
     private var downloadFixtureUri: Uri? = null
     private var legacyDownloadId: Long? = null
@@ -315,9 +317,21 @@ class LedgerUiTest {
     private fun signInForDocumentImport() {
         com.example.cpen321application.integration.FullStackBackend.assumeEnabled()
         check(BuildConfig.API_BASE_URL.trimEnd('/') == "http://10.0.2.2:3000")
-        FullStackUi(compose).register(TestAccount())
-        compose.onNodeWithTag("section-Expenses").performClick()
+        val storage = SessionStorage(context)
+        previousSession = storage.load()
+        val account = TestAccount()
+        val signedIn = AccountApi.register(account.name, account.password, account.password)
+        importSession = signedIn
+        storage.save(signedIn)
+        compose.activityRule.scenario.recreate()
         awaitDashboard()
+    }
+
+    @After fun restoreImportSession() {
+        val session = importSession ?: return
+        val storage = SessionStorage(context)
+        previousSession?.let(storage::save) ?: storage.clear()
+        AccountApi.logout(session.token)
     }
 
     private fun previewCsv(file: String, rows: List<String>) {
@@ -325,7 +339,7 @@ class LedgerUiTest {
         compose.onNodeWithText("Add a bill").performClick()
         compose.onNodeWithText("Choose a file").performClick()
         selectDocumentInPicker(file)
-        compose.waitUntil(10_000) { compose.activity.hasWindowFocus() }
+        FullStackUi(compose).waitFor("Extract with OpenAI")
         awaitEnabled("Extract with OpenAI")
         compose.onNodeWithTag("ledger-import").performScrollToNode(hasText(file))
         compose.onNodeWithText("Extract with OpenAI").assertIsEnabled().performClick()

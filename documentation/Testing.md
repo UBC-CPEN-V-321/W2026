@@ -4,6 +4,7 @@
 
 | Date | Description |
 | --- | --- |
+| 11/29/2026 | Re-ran both UC-02 scenarios with the signed-in CSV recognition flow after merging main into PR #187. |
 | 11/29/2026 | Verified owner-only removal, invalidated invitations and preserved historical shares on Pixel 9 / API 36. |
 | 11/29/2026 | Verified member departure, historical shares and owner-confirmed group deletion on Pixel 9 / API 36. |
 | 11/29/2026 | Verified group expense editing permissions, unchanged saves, revision conflicts, historical splits and finalized Dutch bills on Pixel 9 / API 36. |
@@ -148,6 +149,8 @@ All 25 use cases in §2.4 now have a mapped frontend E2E. The last column of eac
 **CSV picker regression check (UC-02).** A separate November 28 run opened the CSV and reached duplicate review. After choosing Keep for row 1, the test timed out waiting for **Confirm import (2)** to become enabled. This run failed (1 test, 68.850 seconds). The save and subsequent assertions were not reached. [Runner output](res/testing/android-uc01-2026-11-28.txt)
 
 **UC-02 diagnosis.** On the Pixel 9 the original test scrolled the lazy list to the Keep label. The checkbox existed in the semantics tree, but its clipped bounds were empty. It stayed Off after the click, leaving one unresolved selection. The repaired test scrolls the checkbox itself into view, asserts it is displayed, clicks it and checks its On state before waiting for Confirm. The final two-method run covered success, 3a and 6a on Pixel 9 / API 36. Both passed in 96.361 seconds, with zero failures or skips. The exchange test used a controlled socket disconnect and a fixed recovery quote. [UC-02 device evidence](res/testing/android-uc02-2026-11-28.txt)
+
+**UC-02 after merging main (November 29).** The first run failed during picker focus and account setup. After isolating the signed-in sessions and waiting for the extraction action, both methods passed together on Pixel 9 / API 36 in **101.637 seconds** (2 passed, 0 failed, 0 skipped). Both use the system picker and **Extract with OpenAI** with a controlled upstream response. The first scenario verifies duplicate review, Keep/Skip and the two saved records. The FX scenario verifies zero writes on failure, retained review choices and successful conversion on retry. [Device output and APK hashes](res/testing/android-uc02-pr187-2026-11-29.txt)
 
 **UC-04 group entry regression.** The earlier timeout occurred after the group summary was visible. The original log did not distinguish a failed snapshot request from a cancelled read. Two [group screen regression tests](../frontend/app/src/androidTest/java/com/example/cpen321application/ui/GroupExpensesUiTest.kt) reproduced ways the entry could be lost. A transient failure reading open splits left an empty list. A subscription refresh arriving during the first snapshot cancelled that read before it could publish its result. The app now retries a transient snapshot failure once, reports persistent failures through the existing UI, and finishes a same-group read before processing a pending refresh. Switching groups or sessions still cancels the previous read.
 
