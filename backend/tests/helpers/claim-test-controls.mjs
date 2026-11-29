@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 function sameSession(candidate, target) {
-  if (typeof candidate !== 'string') return false;
+  if (typeof candidate !== 'string' || typeof target !== 'string') return false;
   /** @param {string} value */
   const digest = value => createHash('sha256').update(value).digest();
   return timingSafeEqual(digest(candidate), digest(target));
