@@ -5,6 +5,7 @@ import { accountSettingsRouter } from './accountSettings';
 import { mongoSessionStore, mongoUserStore, type SessionStore, type UserStore } from './userStore';
 import { groupExpensesRouter } from './groupExpenses';
 import { invitationWebRouter } from './groupManagement';
+import type { DocumentExtractor } from './ledger/providers';
 import { createLedgerRouter } from './ledger/router';
 import { ledgerSavesRouter } from './ledgerSaves';
 import type { LedgerSaveStore } from './ledgerSaveStore';
@@ -16,6 +17,7 @@ export interface AppDependencies {
   users: UserStore;
   sessions: SessionStore;
   ledgerSaves: LedgerSaveStore;
+  documentExtractor: DocumentExtractor;
 }
 
 export function createApp(dependencies: Partial<AppDependencies> = {}): Express {
@@ -29,7 +31,7 @@ export function createApp(dependencies: Partial<AppDependencies> = {}): Express 
   // Document routes use a bounded parser that accommodates a 20 MiB PDF/CSV in base64.
   // Authenticate before accepting an upload or calling the paid recognition service.
   app.post('/api/ledger/imports/preview', requireSession(users, sessions));
-  app.use('/api/ledger', createLedgerRouter());
+  app.use('/api/ledger', createLedgerRouter(dependencies.documentExtractor ? { extractor: dependencies.documentExtractor } : {}));
   // Up to 200 reviewed item units can exceed the ordinary small API body limit.
   app.use('/api/groups/:groupId/split-sessions', json({ limit: '128kb' }));
   // Profile photos are resized JPEGs, bounded independently of other API requests.

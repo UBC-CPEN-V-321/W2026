@@ -9,8 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -185,8 +187,7 @@ internal class GroupScreenState(selectedId: String?, creating: Boolean) {
     }
 
     /**
-     * Reads the group list, or the selected group's summary, and replaces the shown data in one step. A newer
-     * read cancels an older one; only the newest may end the refreshing state, so it does not switch off and on.
+     * Reads the group list, or the selected group's summary and open splits. Only the latest load may clear the refreshing flag after navigation.
      */
     suspend fun load(token: String, reader: GroupExpenseReader, onSessionExpired: () -> Unit) {
         val run = ++loads
@@ -199,17 +200,27 @@ internal class GroupScreenState(selectedId: String?, creating: Boolean) {
                     groups = withContext(Dispatchers.IO) { reader.groups(token) }
                     groupsLoaded = true
                 } else {
-                    val loaded = withContext(Dispatchers.IO) { reader.summary(token, id) }
-                    var splits = openSplits
-                    // The page works without the open splits; a failed read keeps the last ones known.
-                    handleRequestFailures({}) { splits = withContext(Dispatchers.IO) { reader.openSplits(token, id) } }
-                    summary = loaded
-                    openSplits = splits
+                    summary = withContext(Dispatchers.IO) { reader.summary(token, id) }
+                    error = null
+                    openSplits = withContext(Dispatchers.IO) { readOpenSplits(reader, token, id) }
                 }
                 error = null
                 refreshError = null
             }
         } finally { if (run == loads) refreshing = false }
+    }
+
+    // A missed snapshot on first entry otherwise leaves Claim items hidden until another group event.
+    private suspend fun readOpenSplits(reader: GroupExpenseReader, token: String, id: String): List<GroupSplitSession> {
+        try {
+            return reader.openSplits(token, id)
+        } catch (e: ApiException) {
+            if (e.status !in 500..599) throw e
+        } catch (_: IOException) {
+            // Retry this read once after a transport failure.
+        }
+        delay(500)
+        return reader.openSplits(token, id)
     }
 
     private fun loadFailed(e: Exception, onSessionExpired: () -> Unit) {

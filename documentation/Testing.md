@@ -4,6 +4,20 @@
 
 | Date | Description |
 | --- | --- |
+| 11/29/2026 | Verified owner-only removal, invalidated invitations and preserved historical shares on Pixel 9 / API 36. |
+| 11/29/2026 | Verified member departure, historical shares and owner-confirmed group deletion on Pixel 9 / API 36. |
+| 11/29/2026 | Verified group expense editing permissions, unchanged saves, revision conflicts, historical splits and finalized Dutch bills on Pixel 9 / API 36. |
+| 11/28/2026 | Verified that an ordinary member can rename a group and reopen it under its new name. |
+| 11/28/2026 | Verified cloud backup management, stale overwrite protection and confirmed whole-ledger restoration on Pixel 9 / API 36. |
+| 11/28/2026 | Audited #160 across the three features and verified all 18 formal UC-01–UC-05 E2E tests in one Pixel 9 / API 36 run. |
+| 11/28/2026 | Diagnosed the UC-02 Keep checkbox timeout and verified CSV duplicate decisions and exchange-outage recovery. |
+| 11/28/2026 | Verified five UC-01 receipt import scenarios on Pixel 9 / API 36. |
+| 11/28/2026 | Verified recovery of the UC-04 Claim items entry and three consecutive full-class runs. |
+| 11/28/2026 | Added UC-04 release, live re-claim and release permission results. |
+| 11/28/2026 | Recorded UC-04 live claim, competing claim and reconnect E2E results. |
+| 11/28/2026 | Added UC-05 group creation, name validation and connection recovery E2E results. |
+| 11/28/2026 | Added UC-03 real-backend E2E results for sharing, partial failure and stale share confirmation. |
+| 11/28/2026 | Mapped front-end E2E assertions and untested scenarios to the three project features for issue #160. |
 | 11/27/2026 | Added backend NFR tests for NFR-1 Access Control and Privacy and NFR-2 Real-Time Responsiveness, with how each was verified and the execution log. |
 | 11/20/2026 | Verified 100% combined backend coverage for all four Jest metrics and refreshed the per-suite results and screenshots. |
 | 11/02/2026 | Creation of this file. Reporting E2E testing results for Feature 1 and backend testing results for Bill Import component. |
@@ -100,86 +114,112 @@ Follow-up: [run 44835937095](https://github.com/WYJ529/Ledger/actions/runs/44835
 
 ## Front-end test suite location
 
-### Course requirements and existing implementation
+The tables map the [use cases and formal scenario steps (§2.4–2.5)](Requirements_and_Design.md) to the [Android E2E suite](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/). The middle column records what the current test actually observes. “None” means the suite has no assertion for that scenario. The last column lists behavior still to verify through the GUI. Step numbers refer to the five formal use cases.
 
-Project Description section 9 requires GUI end-to-end tests for the three main features, their formal-use-case success/failure scenarios, independent test setup, and real backend interactions where applicable. Section 12 (Testing document) requires test locations, use-case-step-to-test-step mappings, and execution logs showing passed/failed status. Submission Guidelines scope CP2 to one end-to-end feature and all interfaces of one backend component; the full project scope is broader. Neither document mandates particular test-class names or TXT/XML filenames.
+**Issue #160 coverage audit (November 28).** [The issue](https://github.com/WYJ529/Ledger/issues/160) asks for every use case of the three features. The three tables below map the 25 use cases in §2.4. Five of these have formal scenarios in §2.5. For those five, the Android E2E tests exercise all five main success flows and all ten numbered failure flows.
 
-| Feature | Existing implementation | What remains to verify |
+| Feature | Formal use case | Failure paths exercised | Selected tests |
+| --- | --- | --- | ---: |
+| Personal Account Management | UC-01, import a receipt | 5a oversized PDF, 7a recognition failure and retry | 5 |
+| Personal Account Management | UC-02, resolve duplicates | 3a unresolved selection, 6a exchange-rate outage and retry | 2 |
+| Expense Group Management | UC-03, reuse a personal bill | 3a partial share and retry, 8a changed share and reconfirmation | 3 |
+| Expense Group Management | UC-05, create a group | 3a blank name, 4a lost connection and retained form | 3 |
+| Let’s Go Dutch | UC-04, claim receipt items | 3a competing claim, 3b disconnect and reconnect | 5 |
+
+**Combined result.** One AndroidJUnitRunner invocation on Pixel 9 / API 36 passed all **18/18** methods in **437.576 seconds**, with zero failures or skips. The tests shared one app installation and one disposable backend. Receipt recognition and the recovery exchange quote used controlled responses. [Per-method output, device details and command](res/testing/android-uc01-to-uc05-2026-11-28.txt)
+
+**Cloud backup follow-up.** The three save/load E2E methods passed together on Pixel 9 / API 36 in **164.839 seconds** (3 passed, 0 failed, 0 skipped), in a separate run from the 18 formal UC tests. A separate debug package ID isolated the app storage. A second authenticated API session acted as the competing device against the same disposable MongoDB backend. [Per-method results and earlier emulator diagnostics](res/testing/android-cloud-backup-2026-11-28.txt)
+
+**Group expense editing.** On November 29 the five edit tests passed together on Pixel 9 / API 36 in **112.582 seconds** (5 passed, 0 failed, 0 skipped). The first run timed out returning from the historical bill editor. The final run includes the description-only save, blocked reallocation and corrected split on that bill. [Per-method device output](res/testing/android-group-expense-edit-2026-11-29.txt)
+
+**Group departure and deletion.** All three methods passed together on Pixel 9 / API 36 in **62.008 seconds** (3 passed, 0 failed, 0 skipped). The owner’s exit uses the app’s Delete group confirmation, so this run also exercises the §2.4 Delete an Expense Group use case. [Per-method runner output](res/testing/android-leave-group-2026-11-29.txt)
+
+**Group member removal.** Both methods passed on Pixel 9 / API 36 in **41.048 seconds** (2 passed, 0 failed, 0 skipped). [Runner output](res/testing/android-remove-member-2026-11-29.txt)
+
+All 25 use cases in §2.4 now have a mapped frontend E2E. The last column of each feature table records partial coverage elsewhere, including receipt image/camera inputs, different-currency group eligibility, invitation and membership alternatives, split methods and finalization rules. Component and API tests provide separate evidence for some of these behaviors.
+
+**Execution evidence.** The current suite has thirty-nine test methods. The [November 19 run](res/testing/android-e2e-2026-11-19.txt) and [November 20 rerun](res/testing/android-e2e-2026-11-20.txt) describe earlier revisions. The latter ran nine tests on a Pixel 9 / API 36 emulator and recorded nine passes. The [November 28 UC-03 run](res/testing/android-uc03-2026-11-28.txt) executed three methods on API 36: three passed, zero failed or skipped (111.981 seconds). The [November 28 UC-05 run](res/testing/android-uc05-2026-11-28.txt) executed the three group creation scenarios on API 36: three passed, zero failed or skipped (34.296 seconds). The [November 28 UC-04 run](res/testing/android-uc04-2026-11-28.txt) executed the original three live claim scenarios on Pixel 9 / API 36: three passed, zero failed or skipped (37.787 seconds). The [UC-04 Release run and retry](res/testing/android-uc04-release-2026-11-28.txt) include two new Release tests. Both passed. The full class ran five tests in 106.725 seconds: four passed and one timed out waiting for the Claim items entry on the group screen. That test passed in isolation in 21.167 seconds.
+
+**UC-01 receipt import.** On November 28 all five tests passed on Pixel 9 / API 36 in 148.485 seconds, with zero failures or skips. The tests used Android Downloads, the real app, its local database and the isolated backend. A deterministic stand-in for the upstream OpenAI response supplied the itemized receipt and the first-attempt 503. Live OCR accuracy was outside this run. [Per-method runner output](res/testing/android-uc01-2026-11-28.txt)
+
+**CSV picker regression check (UC-02).** A separate November 28 run opened the CSV and reached duplicate review. After choosing Keep for row 1, the test timed out waiting for **Confirm import (2)** to become enabled. This run failed (1 test, 68.850 seconds). The save and subsequent assertions were not reached. [Runner output](res/testing/android-uc01-2026-11-28.txt)
+
+**UC-02 diagnosis.** On the Pixel 9 the original test scrolled the lazy list to the Keep label. The checkbox existed in the semantics tree, but its clipped bounds were empty. It stayed Off after the click, leaving one unresolved selection. The repaired test scrolls the checkbox itself into view, asserts it is displayed, clicks it and checks its On state before waiting for Confirm. The final two-method run covered success, 3a and 6a on Pixel 9 / API 36. Both passed in 96.361 seconds, with zero failures or skips. The exchange test used a controlled socket disconnect and a fixed recovery quote. [UC-02 device evidence](res/testing/android-uc02-2026-11-28.txt)
+
+**UC-04 group entry regression.** The earlier timeout occurred after the group summary was visible. The original log did not distinguish a failed snapshot request from a cancelled read. Two [group screen regression tests](../frontend/app/src/androidTest/java/com/example/cpen321application/ui/GroupExpensesUiTest.kt) reproduced ways the entry could be lost. A transient failure reading open splits left an empty list. A subscription refresh arriving during the first snapshot cancelled that read before it could publish its result. The app now retries a transient snapshot failure once, reports persistent failures through the existing UI, and finishes a same-group read before processing a pending refresh. Switching groups or sessions still cancels the previous read.
+
+On Pixel 9 / API 36 both targeted regressions passed (20.567 s). The unchanged five UC-04 E2E methods then passed in three consecutive full-class runs on the same emulator and backend: **5/5, 5/5, 5/5**, with zero failures or skips (63.444, 65.541, 62.486 s respectively). [Per-method AndroidJUnitRunner results](res/testing/android-uc04-entry-2026-11-28.txt)
+
+### Feature 1 — Personal Account Management
+
+The UC-01 methods are in [ReceiptImportE2eTest.kt](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/ReceiptImportE2eTest.kt). The cloud backup methods are in [CloudBackupE2eTest.kt](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/CloudBackupE2eTest.kt). The other methods below are in [LedgerUiTest.kt](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/LedgerUiTest.kt). The CSV test opens the Android system file picker and uses the device ledger.
+
+| Use case and scenario | Existing test and observed behavior | Missing E2E checks |
 | --- | --- | --- |
-| Personal ledger | LedgerUiTest: 6 UI-only tests for navigation, manual entry/edit/delete, draft recreation, CSV review and filtered deletion | Existing local flows are implemented. Live receipt/PDF recognition, FX and cloud-save GUI flows are not demonstrated by this class. Historic import restoration is covered separately by `LedgerHistoricImportsIntegrationTest`. |
-| Group expenses | GroupBillFullStackE2eTest: 1 app + Node + MongoDB flow | Existing create/join/add-bill success flow is implemented. The success flow passed again on 2026-11-20; remaining formal-use-case failure scenarios still need coverage review. |
-| Let's Go Dutch | LetsGoDutchFullStackE2eTest: 1 app + Node + MongoDB + Socket.IO flow | Existing claim/live-update/finalize success flow is implemented. The repaired 2026-11-20 run passed the full flow; remaining failure/recovery scenarios still need coverage review. |
+| Import a Receipt (UC-01), personal success 1–10 | `reviewsAndSavesPersonalReceipt` picks a PDF in Downloads, submits it with **Extract transactions**, and reviews the merchant, date, category and CAD 24 amount. Editing it to CAD 25 leaves the ledger empty until **Confirm import (1)**. It checks the success notice, dashboard entry and stored values. | Image selection and camera capture are alternative sources. Only the PDF path was exercised. |
+| UC-01, remove before submission (step 6) | `removingSelectedDocumentSkipsRecognition` removes the selected PDF and verifies the file picker is available again, with zero recognition calls and zero saved entries. | — |
+| UC-01, group receipt (§2.4) | `groupReceiptPrefillsBillAndItemizedSplit` checks the merchant and opens **Let’s Go Dutch**. It checks Pasta (2 × CAD 10), CAD 1 tax, CAD 3 tip and CAD 24 total, with no personal entry saved. | — |
+| UC-01, oversized PDF (5a) | `oversizedPdfReturnsToSourcesWithoutUploading` selects a PDF over 20 MiB, checks the size error, dismisses it and verifies both source buttons are enabled, with zero recognition calls and zero saved entries. | — |
+| UC-01, recognition failure and retry (7a) | `recognitionOutageKeepsDocumentForRetry` receives the recognition error after an upstream 503, verifies the original file is still selected, and retries it to reach review. It checks two recognition calls in total and zero saved entries before confirmation. | — |
+| Import a Bank Statement | `csvFilePickerRequiresDuplicateReviewBeforeAtomicImport` previews three CSV rows, skips one, confirms the other two and checks both saved amounts and the record count. | Supported text PDF, totals reconciliation, explicit AI alternative, 200-row limit and the handling of invalid selected rows. |
+| Manually Add an Entry | `createEditAndDeleteTransactionThroughTheUi` enters a merchant and amount, saves and finds the expense. `bulkDeleteCanCancelAndDeletesOnlyFilteredSelectedRecords` also creates income and later finds it under Income. | Verify invalid-field feedback and persistence of user-selected currency, date, category and notes. |
+| Edit Personal Record | `createEditAndDeleteTransactionThroughTheUi` reopens the record, changes the amount and finds the updated amount. | Other editable fields, stale-revision protection and preservation of an existing group copy. |
+| Delete Personal Record | `createEditAndDeleteTransactionThroughTheUi` confirms deletion and checks zero matching records. `bulkDeleteCanCancelAndDeletesOnlyFilteredSelectedRecords` cancels a bulk deletion, then deletes only filtered expenses and verifies the income remains. | Verify a previously shared group copy survives deletion of its personal record. |
+| Resolve Duplicate Candidates (UC-02), success 1–7 | `csvFilePickerRequiresDuplicateReviewBeforeAtomicImport` compares the incoming and existing ledger entry, identifies two matching rows in the same CSV, skips row 3 and acknowledges row 1. It confirms two imports, checks both amounts in My Expenses and reads back the notes to distinguish the kept and skipped rows. | — |
+| UC-02, unresolved selected rows (3a) | The same CSV test checks **3 selected rows need attention** with Confirm disabled. Skipping row 3 resolves the within-file match and leaves **1 selected row needs attention**. Confirm stays disabled until the user acknowledges the ledger match. | — |
+| UC-02, exchange unavailable at confirmation (6a) | `unavailableExchangeRatePreservesReviewAndRetriesAtomically` drops the connection for an uncached foreign-currency quote during confirmation. It checks the specified error, zero writes for the entire batch and the retained skip decision. After restoring the quote, it confirms the same review, checks the two chosen rows and verifies the converted amount and rate date. | — |
+| Convert Currency | `csvFilePickerRequiresDuplicateReviewBeforeAtomicImport` opens and dismisses the currency menu. The UC-02 exchange-outage test checks the converted amount and historical rate date on import after retry. | Select a different reporting currency and verify the converted value, original amount, historical rate, rate date and source. Repeat offline with a cached rate. |
+| Save a Cloud Backup — three slots, rename and delete | `savesWholeLedgerToThreeSlotsRenamesAndDeletesOne` saves a two-record ledger into each of the three slots with distinct names. It reads back each complete snapshot through the API, renames slot 2 and checks its revision and contents. It cancels deletion once, confirms it, and checks the empty slot, both neighboring saves and the local ledger. | — |
+| Save a Cloud Backup — concurrent overwrite | `staleOverwritePreservesPeerSaveUntilUserConfirmsAgain` opens the overwrite prompt on Android. Before Android submits, a second session writes different content to the same revision. Android sees the conflict message. The test checks that the winning snapshot and revision survive, and that a fresh confirmation overwrites that revision with the device ledger. | — |
+| Load a Cloud Backup — confirm and restore | `loadRequiresConfirmationAndRestoresWholeSnapshot` checks the replacement warning and cancels once, verifying both local records survive. Confirming on the second attempt replaces them with one different transaction and a different reporting currency. It checks the whole SQLite snapshot, the restored transaction on the dashboard, and the original cloud snapshot and metadata. | — |
 
-The full-stack harness creates disposable accounts and signs in through the UI; the second user acts through real backend requests, not a second automated GUI. The course default assumes a tester already signed in and allows manual second-user steps. Document this setup difference for review rather than claiming that API-side actions test the second user's GUI.
+Additional UI coverage: `myExpensesIsHomeAndTabsCanBeReopened` checks tab navigation and return to the dashboard. `expensesTabReturnsToDashboardAndReselectionResetsEditor` checks editor reset on navigation. `draftSurvivesActivityRecreationWithoutSaving` checks draft fields survive recreation and discarding leaves no saved record.
 
-**Located historical execution evidence:** the [Android runner excerpt](res/testing/android-historical-summary.txt) records **18 tests passed** for GroupMembershipUiTest, GroupMembershipIntegrationTest and GroupExpensesUiTest. These were historically under the e2e package and are now categorized as UI/integration tests. The log does not establish its commit/date and is not evidence of a fresh run of the three current E2E classes.
+### Feature 2 — Expense Group Management
 
-### Initial Android execution record (before repairs)
+[GroupBillFullStackE2eTest.memberReadsTheOwnersEqualSplitInGroupExpenses](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/GroupBillFullStackE2eTest.kt) runs against Node and MongoDB with `ledgerFullStack=true`. The equal-split and Dutch tests call [createGroupWithMember](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/FullStackHarness.kt), which registers and switches between owner and member through the UI on one emulator.
 
-- Date: 2026-11-19; source commit `2e9fcdd6cb5dd9149226f44068046f8766d64226`. Only documentation/evidence changes were uncommitted.
-- Environment: Pixel 9 emulator, Android 16/API 36, x86_64, fresh isolated userdata; real local backend and disposable MongoDB. No online backend was used.
-- Build: `:app:assembleDebug :app:assembleDebugAndroidTest` succeeded. The test APK used `http://10.0.2.2:3000`; original local configuration was restored afterwards.
-- Runner: all three existing E2E classes selected with `ledgerFullStack=true`. Exact command and original output: [execution log](res/testing/android-e2e-2026-11-19.txt).
-- Result: **9 executed, 3 passed, 6 failed, 0 skipped**. Five LedgerUiTest failures report `RootViewWithoutFocusException` during Espresso back/keyboard actions. LetsGoDutchFullStackE2eTest failed to reach its expected sign-in state before its core flow. These are the initial observed failures; see the repaired run below for subsequent diagnosis and verification.
-- Passed: filtered bulk deletion, loading historical personal records, and the group-bill full-stack flow. This run is evidence of execution, not a passing suite or complete course coverage.
-- Backend ran on Node 24.11.1; the project-supported Node 22.x environment remains unverified for this run.
-
-### Manual follow-up (2026-11-20)
-
-Joy Tao reported that all six manual checks corresponding to the failed automated scenarios behaved normally on an emulator using the "latest version": dismissing the currency menu, returning from Me/Groups, leaving the editor through tabs, creating/editing/deleting a personal entry, checking an unsaved draft, and signing out then signing in again. This is a tester-reported manual result. The exact APK/source commit, emulator model/API level, and activity-recreation mechanism were not independently verified; no screenshots or execution logs were supplied for this follow-up.
-
-This did not reproduce the reported symptoms manually, but does not establish equivalence to the automated run at `2e9fcdd6cb5dd9149226f44068046f8766d64226`. At the time of this manual follow-up, the recorded automated result was **3 passed / 6 failed**. The later repaired run is recorded below. In particular, the manual sign-in check does not establish that the full Let's Go Dutch flow passed.
-
-### Repaired Android execution record (2026-11-20)
-
-- **9 executed, 9 passed, 0 failed, 0 skipped**, in 205.496 seconds: [final execution log](res/testing/android-e2e-2026-11-20.txt). All three existing E2E classes ran together with `ledgerFullStack=true`, including both real-backend flows.
-- Source base: latest fetched main `1626ab9f0ac44f74645e29de3a35957c15d0ea66`, with uncommitted repairs in `LedgerUiTest.kt` and `FullStackHarness.kt`. The log records SHA-256 hashes of those files; application source was unchanged.
-- During diagnosis, a **System UI isn't responding** dialog owned window focus. It was closed before the final run. Tests now check initial Activity focus, wait for navigation/BackHandler setup before sending system Back, and await IME dismissal through window insets instead of Espresso's focused-root lookup. The currency-menu test additionally asserts dismissal.
-- Full-stack tests now clear only their stored authentication before Activity launch and after teardown, so the next test does not depend on logging out the previous test's account. Each test still signs in through the real UI. This establishes test isolation; it is not a separate automated verification of logout behavior.
-- [Intermediate diagnostic logs](res/testing/android-e2e-diagnostics-2026-11-20.txt) retain the six-test run (4 pass / 2 fail), the focus-restored recheck (1 pass / 1 fail), and the final navigation-only recheck (1 pass). The initial 2026-11-19 failure log is also retained above.
-- Environment: separate Pixel 9 userdata, Android 16/API 36 x86_64, local Node backend and disposable MongoDB. Build succeeded; original API configuration was restored. Node 24.11.1 was used; project-supported Node 22.x remains unverified here.
-- These nine passing tests establish the existing scenarios only; they do not close the remaining coverage gaps noted in the feature table.
-
-### Current suites and scenario mappings
-
-Suite: [frontend/app/src/androidTest/java/com/example/cpen321application/e2e/](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/).
-
-Use-case steps below refer to the formal specifications in Requirements_and_Design.md:
-- UC-01: receipt recognition;
-- UC-02: duplicate review/commit;
-- UC-F1-03: statement import;
-- UC-F1-04: manual entry;
-- UC-F1-05: review/edit/delete;
-- UC-F1-06: currency conversion;
-- UC-F1-07: cloud saves.
-
-**Evidence status:** `res/testing/cp2/android-e2e.txt` and `res/testing/cp2/android-e2e.xml` are absent from this repository. Current per-test results below refer to the 2026-11-19 run at `2e9fcdd6cb5dd9149226f44068046f8766d64226`, linked in the execution record; the old filenames are not required.
-
-Current tracked Android E2E source contains 6 tests in `LedgerUiTest`, 1 in `GroupBillFullStackE2eTest`, and 1 in `LetsGoDutchFullStackE2eTest`. `FullStackHarness` is a helper, not a test suite. The historic-import ViewModel lifecycle check is in `integration/LedgerHistoricImportsIntegrationTest.kt`, outside the E2E suite.
-
-**[LedgerUiTest.kt](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/LedgerUiTest.kt) — 6 existing local UI tests**
-
-These exercise local UI/SQLite behavior through the rendered app. Each test uses its own merchant for assertions and cleanup. They do not establish the complete app-to-Node-backend flow.
-
-| Test location | Formal use-case steps → test steps and expected behavior | Recorded status |
+| Use case and scenario | Existing test and observed behavior | Missing E2E checks |
 | --- | --- | --- |
-| myExpensesIsHomeAndTabsCanBeReopened | **UC-F1-04 precondition; UC-F1-05 1:** Verify My Expenses is selected → open Me → Back → open Groups → wait for sign-in page → Back; My Expenses/dashboard is available again. | PASS (2026-11-27) |
-| expensesTabReturnsToDashboardAndReselectionResetsEditor | **UC-F1-04 1; UC-F1-05 1:** Add → enter 42 → Me → Expenses; the dashboard returns. Open Add again → reselect Expenses; the dashboard returns again. | PASS (2026-11-27) |
-| createEditAndDeleteTransactionThroughTheUi | **UC-F1-04 1–3:** Enter amount/merchant → Save; the dashboard shows the saved amount.<br>**UC-F1-05 2:** Open the row → change amount → Save; the dashboard shows the updated amount.<br>**UC-F1-05 3–4:** Open Delete → confirm; the deletion notice appears and the record is absent. | PASS (2026-11-27) |
-| draftSurvivesActivityRecreationWithoutSaving | **UC-F1-04 1, 1a:** Enter amount 42 and merchant → recreate the activity; both draft fields survive and no record is saved.<br>**UC-F1-04 1a:** Back → “Discard your changes?” → Discard; the dashboard returns. | PASS (2026-11-27) |
-| csvFilePickerRequiresDuplicateReviewBeforeAtomicImport | **UC-F1-03 1–3; UC-02 1–2:** Create a CSV fixture in Downloads → open the system document picker through “Choose a file” → select the file in the picker → preview two rows and verify duplicate confirmation is disabled.<br>**UC-02 3–8:** Acknowledge the duplicate through its visible checkbox → Confirm; two CSV records are imported, including the explicitly retained duplicate. | PASS (2026-11-27) |
-| bulkDeleteCanCancelAndDeletesOnlyFilteredSelectedRecords | **UC-F1-05 1:** Create two expenses and one income through the manual-entry UI → enter the merchant in Search → select Expenses; two rows are visible.<br>**UC-F1-05 3, 3a:** Select all shown → Delete → Cancel; the rows remain visible through the UI.<br>**UC-F1-05 3b:** Change the filter through the Expenses/All chips; selection mode clears visibly.<br>**UC-F1-05 3–4:** Filter expenses again → Select all shown → confirm deletion; the expense rows disappear and the income row remains visible. | PASS (2026-11-27) |
+| Create an Expense Group (UC-05), success 1–6 | [CreateExpenseGroupE2eTest](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/CreateExpenseGroupE2eTest.kt): `createsCadGroupWithOwnerAndInvitation` opens the form, checks CAD is selected, enters the name and submits with no description (1–4). It checks the invitation token, Copy link and Share controls, taps Done, and sees the owner notice and group header with one member (5–6). The backend confirms exactly one CAD group, with the creator as owner and sole member. **Passed, Nov 28.** | — |
+| UC-05, failure 3a | `emptyAndWhitespaceNamesDisableCreation` checks Create is disabled with an empty name and again after entering three spaces. The account has zero groups. Entering a valid name enables Create. **Passed, Nov 28.** | — |
+| UC-05, failure 4a | `retriesWithOriginalFormAfterLostConnection` enters a name, description and USD, then submits while the test server drops that session’s creation connection before the write. It checks the connection error, both field values, selected USD, enabled retry and zero groups. After restoring the connection, it resubmits without re-entering any fields, closes the invitation and verifies exactly one group with the original values and owner. **Passed, Nov 28.** | — |
+| Invite a Group Member | `createGroupWithMember` reads the initial invitation and another account uses it. | An ordinary member generates a fresh invitation, copies or shares it, and the link expires after seven days. |
+| Join an Expense Group | `createGroupWithMember` pastes the link, checks the group name, accepts and verifies both accounts see two members. | Open an invitation directly, verify the inviter’s identity, reject an invitation, accept again without duplicate membership and exercise the 100-member limit. |
+| Rename an Expense Group | [RenameExpenseGroupE2eTest](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/RenameExpenseGroupE2eTest.kt): `ordinaryMemberRenamesGroupAndSeesNewNameAfterReopening` verifies the member role, renames the group in Group settings, returns to the list, checks the old name is absent, and reopens the group under its new name. The owner independently reads the new name under the original group ID. **Pixel 9 / API 36: 1 passed, 0 failed, 0 skipped in 31.036 s.** [Runner output](res/testing/android-group-rename-2026-11-28.txt) | — |
+| Record a Group Expense | `memberReadsTheOwnersEqualSplitInGroupExpenses` saves a manual CAD 30 bill. The member sees the owner as payer and both CAD 15 shares. | UC-01 checks receipt prefill up to the itemized form. Posting that prefilled bill, recording as an ordinary member, changing payer/participants and checking the posted tax and tip remain open. |
+| Edit a Group Expense — creator and unchanged save | [EditGroupExpenseE2eTest](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/EditGroupExpenseE2eTest.kt): `creatorCanSaveUnchangedThenChangeTheAmount` uses a non-owner creator. Saving without changes preserves the saved bill and revision. Changing CAD 30 to CAD 36 advances the revision once and updates both equal shares to CAD 18. | — |
+| Edit a Group Expense — owner and stale edit | `ownerCanEditButCannotOverwriteCreatorsNewerRevision` edits a member-created bill as owner, then leaves a second edit open while the creator commits a different description through the API. Submitting the old draft displays the conflict message and preserves the creator’s revision and contents. | — |
+| Edit a Group Expense — other member | `ordinaryMemberCannotEditAnotherMembersBill` opens a bill as a participant who is neither owner nor creator. It checks that the bill is visible, the Edit action is absent, and an update from the same member receives HTTP 403 and leaves the bill unchanged. | — |
+| Edit a Group Expense — former participant | `formerParticipantsArePreservedUntilReallocationToCurrentMembers` changes only the description after a participant leaves and verifies the original allocation. On editing the total, the warning appears and Save is disabled until the former participant is removed. The test saves the new allocation and reads back the remaining member’s full share. | — |
+| Edit a Group Expense — finalized Dutch bill | `finalizedDutchBillCannotBeEditedEvenByOwner` starts a split, claims its item, finalizes it and checks the posted bill ID. The owner sees the bill without an Edit action. An attempted update receives HTTP 409 and the bill stays unchanged. | — |
+| Choose a Split Method | `memberReadsTheOwnersEqualSplitInGroupExpenses` checks the default equal result. `ownerFinalizesTheMembersItemClaim` enters Dutch from the bill form. | Percentage and custom splits, tax and tip for each method, and proportional allocation from custom pretax amounts. |
+| Reuse a Personal Bill (UC-03), success 1–9 | `sharesPersonalBillAndReplacesOriginalWithOwnShare` finds a saved CAD 30 expense, shares it to a two-member CAD group and checks the copy count (1–5). It opens Import my share, checks the CAD 15 preview and replacement explanation, confirms, sees the success notice and verifies the original record ID now holds CAD 15 with no duplicate (6–9). The group bill retains CAD 30, the original payer, two CAD 15 shares and the personal input including date, category and notes. **Passed, Nov 28.** | Exclusion of a different-currency group from selection was not exercised. |
+| UC-03, failure 3a | `retriesRemainingGroupAfterConnectionLoss` selects two groups. The disposable backend drops the second group's share connection before its write. The UI shows a connection error and one saved copy. The test checks the first group has the bill and the second is empty, restores the connection, retries from the open dialog and verifies exactly one copy in each group. **Passed, Nov 28.** | — |
+| UC-03, failure 8a | `changedAllocationRequiresReviewAndSecondConfirmation` opens a CAD 15 preview. A separate API request updates the real group bill to CAD 40. The first confirmation shows the changed-expense warning and CAD 20 preview while the original personal record remains CAD 30. Only the second confirmation updates that same record to CAD 20. **Passed, Nov 28.** | — |
+| Leave an Expense Group — ordinary member | [LeaveExpenseGroupE2eTest](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/LeaveExpenseGroupE2eTest.kt): `memberLeavesAndRemainingAccountsKeepTheOriginalShares` confirms Leave in the app. The member returns to the list without the group and gets HTTP 404 when reading the original group ID. The owner and remaining member can still read the original CAD 30 bill, its three shares and the former member’s CAD 10 allocation. | — |
+| Leave an Expense Group — remaining member’s view | `remainingMemberSeesDepartedMembersShareOnSavedBill` opens the group as an ordinary remaining member after a peer leaves. The group has two members. The former-members section is present and the expanded saved bill displays **Former member: CAD 10.00**. The backend associates that amount with the departed user’s ID. | — |
+| Leave an Expense Group — owner | `ownerLeavingDeletesGroupForEveryAccount` follows the owner’s **Delete group** confirmation and checks the outcome for the owner and both ordinary members. See the deletion assertions below. | — |
+| Delete a Group Member — owner | [RemoveGroupMemberE2eTest](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/RemoveGroupMemberE2eTest.kt): `ownerRemovesMemberRevokingAccessAndInvitesButKeepingShares` confirms removal in the app. The removed account loses the group from its list and gets HTTP 404 for its summary. A visitor can no longer preview or accept the invitation created by the removed member (HTTP 404), and can still preview the invitation created by the owner. A remaining member reads the unchanged CAD 30 bill and all three shares. The owner sees the former member's CAD 10 share on the expanded bill. | — |
+| Delete a Group Member — ordinary member | `ordinaryMemberCannotRemoveAnotherMember` checks that the app offers no removal control for another ordinary member. The removal request receives HTTP 403. The targeted member can still read the group, its three members and the saved bill. | — |
+| Delete an Expense Group | The owner-leave test cancels deletion and checks the bill remains accessible, then confirms deletion. All three accounts lose the group from their lists and receive HTTP 404 for its expense summary. A previously working invitation returns HTTP 404 on preview and acceptance. The ordinary-member leave test also checks that the Delete action is absent and the delete endpoint rejects that member with HTTP 403. | — |
 
-`LedgerHistoricImportsIntegrationTest` covers persisted PDF/receipt import reload by constructing a fresh ViewModel directly. It is categorized as integration coverage rather than E2E because the scenario is a state-restoration check without a user-visible flow.
+UC-03 uses [PersonalBillSharingE2eTest.kt](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/PersonalBillSharingE2eTest.kt) with a signed-in fixture and a saved personal expense. [UC-03 instrumentation log](res/testing/android-uc03-2026-11-28.txt).
 
-**Full-stack E2E (app + Node backend + MongoDB) — 2 tests**
+### Feature 3 — Let’s Go Dutch
 
-Both accounts use the app on the same emulator against the isolated Node and MongoDB backend. Set `ledgerFullStack=true` to run the two scenarios. The integration suite also exercises cross-client live updates while the owner stays on screen.
+[LetsGoDutchFullStackE2eTest.ownerFinalizesTheMembersItemClaim](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/LetsGoDutchFullStackE2eTest.kt) runs against the real backend with `ledgerFullStack=true`. It switches accounts and reopens the group. [LiveClaimE2eTest](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/LiveClaimE2eTest.kt) keeps the Android receipt open while a second authenticated account acts through the real claim API. Its test controls affect only the disposable backend.
 
-| Test | User actions and expected result | Recorded status |
+| Use case and scenario | Existing test and observed behavior | Missing E2E checks |
 | --- | --- | --- |
-| GroupBillFullStackE2eTest | The owner creates a group and the member joins using the invitation link. The owner saves a CAD 30.00 expense. The member opens the bill and sees the owner as payer and CAD 15.00 allocated to each person. | PASS (2026-11-27) |
-| LetsGoDutchFullStackE2eTest | The owner starts a split for Burger and Fries. The member claims Burger, then the owner sees the claim, claims Fries and finalizes. The member opens the posted bill and sees shares of CAD 12.00 and CAD 6.00. | PASS (2026-11-27) |
+| Start a Split Session | `ownerFinalizesTheMembersItemClaim` enters Burger (CAD 12) and Fries (CAD 6) and sees 0 of 2 units claimed. | UC-01 checks prefilled quantity, unit price, total, tax and tip. Starting the session from that prefill, choosing the payer, mismatched totals and the 1–20 quantity and 200-unit limits remain open. |
+| Claim Receipt Items (UC-04), success 1–5 | The earlier Dutch test switches accounts to check a persisted claim. `openReceiptReflectsPeerOwnershipAndAmountsWithoutRefresh` checks that a peer claiming Burger changes the open receipt from 0/2 to 1/2, assigned/unassigned from CAD 0/18 to 12/6, and the peer share from CAD 0 to 13.80 with tax and tip. The observer claims Fries and checks Release, CAD 6.90 and both saved owners. **Passed in all three full-class runs after the entry fix, Nov 28.** | See Release below for the rest of step 5. |
+| UC-04, failure 3a | `competingClaimShowsWinnerAndAllowsAnotherItem` holds the Android claim in flight, commits the peer claim for the same Burger and version, then checks the Android request returns 409. The losing user sees the winner and can claim Fries. **Passed, Nov 28.** | — |
+| UC-04, failure 3b | `disconnectedReceiptPausesClaimsAndRecoversOnReconnect` drops the observer socket, checks the pause warning and disabled claims, and has the peer claim Burger during the outage. After reconnection it checks the updated owner and amounts and claims Fries. **Passed, Nov 28.** | — |
+| Release Receipt Items (UC-04, step 5) | `releasedItemBecomesAvailableLiveAndCanBeClaimedByObserver` keeps the receipt open while the peer releases Burger. Assigned/unassigned changes from CAD 18/0 to CAD 6/12, the peer share becomes zero, and Burger becomes claimable. The observer claims it, sees CAD 20.70 including tax and tip, and the peer reads back the new owner. **Passed, Nov 28.** | — |
+| Release permission (UC-04) | `onlyTheClaimantCanReleaseAnItem` sees Taken and no Release control for the peer’s Burger. The API rejects a release by the observer with HTTP 403 and the split snapshot stays identical. The observer then claims and releases their own Fries through the UI. The peer confirms Fries is available and Burger still belongs to them. **Passed, Nov 28.** | — |
+| View Live Allocations and Totals | `ownerFinalizesTheMembersItemClaim` observes 0/2, 1/2 and 2/2 claimed across the flow, then checks final posted shares. The UC-04 tests verify the displayed subtotal, tax and tip, the live assigned/unassigned amounts and running member shares, including recovery after reconnect. **Passed, Nov 28 (UC-04).** | — |
+| Finalize a Split Session | `ownerFinalizesTheMembersItemClaim` claims the last unit, finalizes, checks the saved notice and opens the posted bill as the member to verify CAD 12 and CAD 6. | Proportional tax/tip and remainder cents, exactly one posted expense, owner-only finalization with all units claimed, and rejection of later claims or edits. |
 
 ## NFR location
 
@@ -282,7 +322,7 @@ cd ..
 
 The latest Android run uses main `1626ab9f0ac44f74645e29de3a35957c15d0ea66` plus the test repairs described above; the execution log records hashes of the modified test files.
 
-This selects the existing 7-test class only. Open `frontend/app/build/reports/androidTests/connected/debug/index.html` after a run; this generated local report is not committed evidence.
+This selects LedgerUiTest. Its six local methods can run without a backend. Its exchange-outage method requires the disposable backend and the ledgerFullStack argument. Open `frontend/app/build/reports/androidTests/connected/debug/index.html` after a run; this generated local report is not committed evidence.
 
 **Full-stack E2E (app + Node backend):** no `.env` or OpenAI key is required. The runner starts a real isolated MongoDB process and stops after 15 minutes. Initial installation and MongoDB binary download may require internet access; the tested group flows use local services. Keep `API_BASE_URL=http://10.0.2.2:3000` in `frontend/local.properties`. In one terminal:
 
@@ -299,9 +339,33 @@ In a second terminal, with only the emulator connected:
 ```powershell
 cd frontend
 .\gradlew.bat :app:connectedDebugAndroidTest `
-  '-Pandroid.testInstrumentationRunnerArguments.class=com.example.cpen321application.e2e.GroupBillFullStackE2eTest,com.example.cpen321application.e2e.LetsGoDutchFullStackE2eTest' `
+  '-Pandroid.testInstrumentationRunnerArguments.class=com.example.cpen321application.e2e.GroupBillFullStackE2eTest,com.example.cpen321application.e2e.RenameExpenseGroupE2eTest,com.example.cpen321application.e2e.EditGroupExpenseE2eTest,com.example.cpen321application.e2e.LeaveExpenseGroupE2eTest,com.example.cpen321application.e2e.RemoveGroupMemberE2eTest,com.example.cpen321application.e2e.LetsGoDutchFullStackE2eTest,com.example.cpen321application.e2e.PersonalBillSharingE2eTest,com.example.cpen321application.e2e.CreateExpenseGroupE2eTest,com.example.cpen321application.e2e.LiveClaimE2eTest,com.example.cpen321application.e2e.ReceiptImportE2eTest,com.example.cpen321application.e2e.LedgerUiTest#unavailableExchangeRatePreservesReviewAndRetriesAtomically' `
   '-Pandroid.testInstrumentationRunnerArguments.ledgerFullStack=true' --console=plain
 cd ..
+```
+
+To run the cloud backup scenarios, use the same disposable backend and an empty test installation on a Pixel 9 / API 36 emulator. The tests register fresh accounts, seed the device with two transactions and exercise whole-ledger replacement. The fixture checks that the local ledger is empty before seeding. From `frontend/`:
+
+```powershell
+.\gradlew.bat :app:connectedDebugAndroidTest `
+  '-Pandroid.testInstrumentationRunnerArguments.class=com.example.cpen321application.e2e.CloudBackupE2eTest' `
+  '-Pandroid.testInstrumentationRunnerArguments.ledgerFullStack=true' --console=plain
+```
+
+To reproduce the five-UC run, start the disposable backend above, connect the Pixel 9 / API 36 emulator and run from `frontend/`:
+
+```powershell
+.\gradlew.bat :app:connectedDebugAndroidTest `
+  '-Pandroid.testInstrumentationRunnerArguments.class=com.example.cpen321application.e2e.LedgerUiTest#csvFilePickerRequiresDuplicateReviewBeforeAtomicImport,com.example.cpen321application.e2e.LedgerUiTest#unavailableExchangeRatePreservesReviewAndRetriesAtomically,com.example.cpen321application.e2e.ReceiptImportE2eTest,com.example.cpen321application.e2e.PersonalBillSharingE2eTest,com.example.cpen321application.e2e.LiveClaimE2eTest,com.example.cpen321application.e2e.CreateExpenseGroupE2eTest' `
+  '-Pandroid.testInstrumentationRunnerArguments.ledgerFullStack=true' --console=plain
+```
+
+To run only the two UC-02 methods, use the same disposable backend and run from `frontend/`:
+
+```powershell
+.\gradlew.bat :app:connectedDebugAndroidTest `
+  '-Pandroid.testInstrumentationRunnerArguments.class=com.example.cpen321application.e2e.LedgerUiTest#csvFilePickerRequiresDuplicateReviewBeforeAtomicImport,com.example.cpen321application.e2e.LedgerUiTest#unavailableExchangeRatePreservesReviewAndRetriesAtomically' `
+  '-Pandroid.testInstrumentationRunnerArguments.ledgerFullStack=true' --console=plain
 ```
 
 Registration is rate-limited per client, so restart the backend if you repeat the run many times within a few minutes.
