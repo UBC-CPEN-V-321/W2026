@@ -1,5 +1,5 @@
 import { required } from '../helpers/required';
-import { convertMinor, formatMinor, LedgerValidationError } from '../../src/ledger/domain';
+import { convertMinor, currencyDecimals, formatMinor, LedgerValidationError, parseMinor } from '../../src/ledger/domain';
 import { parseMoney } from '../../src/money';
 import { calculateMeal, parseAdjustment, proportionalShares, splitBill } from '../../src/splitting';
 
@@ -22,6 +22,8 @@ describe('Unmocked: ledger calculation interfaces', () => {
     ], ids);
     expect(shares.map(share => formatMinor(share.amountCents, 'CAD'))).toEqual(['9.00', '11.00']);
     expect(formatMinor(-11, 'JPY')).toBe('-11');
+    expect(currencyDecimals('JPY')).toBe(0);
+    expect(parseMinor('9.00', 'CAD')).toBe(900);
     expect(formatMinor(convertMinor(required(shares[0]).amountCents, 'CAD', 'JPY', '100'), 'JPY')).toBe('900');
   });
 

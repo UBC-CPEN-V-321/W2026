@@ -68,8 +68,6 @@ internal class LedgerViewModel(application: Application) : AndroidViewModel(appl
         internal set
     var documentMime by mutableStateOf("")
         internal set
-    var csvCurrency by mutableStateOf("")
-        internal set
     var importRows by mutableStateOf(emptyList<LedgerImportRow>())
         internal set
     var importReviews by mutableStateOf(emptyList<LedgerRowReview>())

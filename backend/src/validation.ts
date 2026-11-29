@@ -1,5 +1,4 @@
-export const PASSWORD_MIN_LENGTH = 8;
-export const PASSWORD_MAX_LENGTH = 128;
+export { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH, passwordProblem } from './passwordPolicy';
 export const DISPLAY_NAME_MAX_LENGTH = 60;
 
 // Deliberately simple: one @, no spaces, a dot in the domain. Ownership is not verified.
@@ -19,13 +18,6 @@ export function normalizeEmail(value: unknown): string | undefined {
   return email.length <= 254 && EMAIL_PATTERN.test(email) ? email : undefined;
 }
 
-export function passwordProblem(value: unknown): string | undefined {
-  if (typeof value !== 'string') return 'A password is required.';
-  if (value.length < PASSWORD_MIN_LENGTH) return `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
-  if (value.length > PASSWORD_MAX_LENGTH) return `Password must be at most ${PASSWORD_MAX_LENGTH} characters.`;
-  return undefined;
-}
-
 export function normalizeDisplayName(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const name = value.trim().replace(/\s+/g, ' ');
@@ -42,5 +34,5 @@ export function normalizeUsername(value: unknown): string | undefined {
 
 /** Shared keys for retried group writes and source-entry identity. */
 export function isRequestId(value: unknown): value is string {
-  return typeof value === 'string' && value.length >= 16 && value.length <= 80 && !/[^A-Za-z0-9_-]/.test(value);
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{16,80}$/.test(value);
 }

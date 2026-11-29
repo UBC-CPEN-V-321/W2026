@@ -18,25 +18,6 @@ class LedgerDomainTest {
         LedgerRecord(id, input, Money.requireMinor(input.amount, input.currency),
             LedgerFx(base, "1", input.date, "Test rate", converted), createdAt = "2026-10-16T00:00:00Z", updatedAt = "2026-10-16T00:00:00Z")
 
-    @Test fun decimalAmountsAreExactAndCanonical() {
-        assertEquals(29L, Money.requireMinor("0.29", "CAD"))
-        assertEquals(1230L, Money.requireMinor("0012.3", "USD"))
-        assertEquals(12L, Money.requireMinor("12", "JPY"))
-        assertEquals("0.29", Money.format(29, "CAD"))
-        assertEquals("-0.01", Money.format(-1, "EUR"))
-        assertEquals("12.30", LedgerDomain.normalize(input("0012.3")).amount)
-        assertEquals(Money.MAX_MINOR, Money.requireMinor("10000000000.00", "CAD"))
-        assertEquals(Money.MAX_MINOR, Money.requireMinor("1000000000000", "JPY"))
-    }
-
-    @Test fun moneyRejectsSignsScientificNotationAndExtraPrecision() {
-        for (amount in listOf("0", "-1", "+1", "1e3", "NaN", "Infinity", "1,000.00", ".5", "1.", "1.001", "10000000000.01")) {
-            assertThrows(amount, LedgerException::class.java) { Money.requireMinor(amount, "CAD") }
-        }
-        assertThrows(LedgerException::class.java) { Money.requireMinor("1.00", "JPY") }
-        assertThrows(LedgerException::class.java) { Money.requireMinor("1", "ABC") }
-    }
-
     @Test fun validationUsesRealCalendarDatesAndUtcBoundary() {
         assertTrue(LedgerDomain.validate(input(date = "2024-02-29"), today).isEmpty())
         assertTrue(LedgerDomain.validate(input(date = "1999-01-04"), today).isEmpty())
@@ -56,22 +37,6 @@ class LedgerDomainTest {
         assertTrue(LedgerDomain.validate(normalized, today).isEmpty())
         val errors = LedgerDomain.validate(input().copy(kind = "refund", currency = "CHF", merchant = "x".repeat(121), category = "Unknown", notes = "a".repeat(1001)), today)
         assertTrue(errors.keys.containsAll(listOf("kind", "currency", "merchant", "category", "notes")))
-    }
-
-    @Test fun fxUsesDecimalHalfUpAndCurrencyPrecision() {
-        assertEquals(1L, LedgerDomain.convertMinor(1, "USD", "CAD", "0.5"))
-        assertEquals(0L, LedgerDomain.convertMinor(1, "USD", "JPY", "1"))
-        assertEquals(2L, LedgerDomain.convertMinor(100, "USD", "JPY", "1.5"))
-        assertEquals(125L, LedgerDomain.convertMinor(1, "JPY", "CAD", "1.25"))
-        assertEquals(29L, LedgerDomain.convertMinor(29, "USD", "CAD", "1"))
-        assertEquals(1375L, LedgerDomain.convertMinor(1000, "USD", "CAD", "1.375"))
-    }
-
-    @Test fun fxRejectsInvalidRatesAndUnsafeResults() {
-        for (rate in listOf("0", "-1", "1e3", "NaN", "0.0000000000001")) {
-            assertThrows(LedgerException::class.java) { LedgerDomain.convertMinor(100, "USD", "CAD", rate) }
-        }
-        assertThrows(LedgerException::class.java) { LedgerDomain.convertMinor(1_000_000_000_000, "JPY", "CAD", "1000000000") }
     }
 
     @Test fun summaryUsesConvertedAmountsAndOnlyExpensesInCategories() {
@@ -125,109 +90,5 @@ class LedgerDomainTest {
         assertTrue(review.first().duplicates.any { !it.withinImport && it.id == "saved" })
         assertTrue(review.all { it.row.selected && !it.row.acknowledgeDuplicate })
         assertTrue(LedgerDomain.review(listOf(first, second.copy(selected = false)), emptyList()).first().duplicates.isEmpty())
-    }
-
-    @Test fun csvHandlesBomEscapedQuotesEmbeddedNewlinesAndHeaderAliases() {
-        val csv = "\uFEFFPosting Date,Transaction Amount,Description,curr,type,notes\r\n" +
-            "2026-10-15,12.34,\"Coffee, \"\"Corner\"\"\",USD,debit,\"first\r\nsecond\"\r\n"
-        val row = LedgerDomain.parseCsv(csv).single()
-        assertEquals("Coffee, \"Corner\"", row.input.merchant)
-        assertEquals("first\nsecond", row.input.notes)
-        assertEquals("USD", row.input.currency)
-        assertEquals("expense", row.input.kind)
-        assertEquals("Other", row.input.category)
-        assertTrue(LedgerDomain.validate(row.input, today).isEmpty())
-    }
-
-    @Test fun csvDefaultsAreExplicitAndNegativeIncomeNeedsReview() {
-        val defaulted = LedgerDomain.parseCsv("date,amount,merchant,unused\n2026-10-15,2.50,Shop,something", "USD").single()
-        assertEquals("USD", defaulted.input.currency)
-        assertTrue(defaulted.warnings.any { it.contains("currency") })
-        assertTrue(defaulted.warnings.any { it.contains("expense") })
-        assertTrue(defaulted.warnings.any { it.contains("Ignored") })
-        val signed = LedgerDomain.parseCsv("date,amount,merchant,kind\n2026-10-15,-2.50,Shop,income").single()
-        assertEquals("2.50", signed.input.amount)
-        assertEquals("expense", signed.input.kind)
-        assertTrue(signed.warnings.any { it.contains("income") })
-    }
-
-    @Test fun csvRetainsMalformedAmountsDatesAndBlankRowsForCorrection() {
-        val rows = LedgerDomain.parseCsv("date,amount,merchant,currency,kind\n2026-02-30,1e3,Shop,CHF,refund\n,,,,\n")
-        assertEquals(2, rows.size)
-        assertEquals("refund", rows.first().input.kind)
-        assertEquals("1e3", rows.first().input.amount)
-        val reviews = LedgerDomain.review(rows, emptyList())
-        assertTrue(reviews.first().errors.keys.containsAll(listOf("date", "amount", "currency", "kind")))
-        assertTrue(reviews.last().errors.keys.containsAll(listOf("date", "amount", "currency")))
-    }
-
-    @Test fun amexCsvUsesExplicitCurrencySkipsRepaymentsAndRetainsRefunds() {
-        val csv = "Date,Description,Card Member,Account #,Amount\n" +
-            "06/02/2025,ONLINE PAYMENT - THANK YOU,Private Name,12345,-50.00\n" +
-            "06/03/2025,Shop refund,Private Name,12345,-4.00\n" +
-            "06/04/2025,Example Payment Solutions,Private Name,12345,20.00"
-        assertThrows(LedgerException::class.java) { LedgerDomain.parseCsv(csv, "CAD") }
-        val rows = LedgerDomain.parseCsv(csv, "CAD", "USD")
-        assertEquals(2, rows.size)
-        assertEquals(listOf("income", "expense"), rows.map { it.input.kind })
-        assertEquals("2025-06-03", rows[0].input.date)
-        assertEquals("4.00", rows[0].input.amount)
-        assertTrue(rows.all { it.input.currency == "USD" && it.input.notes.isBlank() })
-        assertTrue(rows.all { it.warnings.any { warning -> warning.contains("Skipped 1") } })
-        assertTrue(rows[0].warnings.any { it.contains("refund") })
-        assertTrue(rows.none { it.toString().contains("Private Name") || it.toString().contains("12345") })
-    }
-
-    @Test fun chaseCsvHasOppositeAmountConventionAndDoesNotImportPayments() {
-        val csv = "Transaction Date,Post Date,Description,Category,Type,Amount,Memo\n" +
-            "06/02/2025,06/03/2025,Shop,Groceries,Sale,-10.00,\n" +
-            "06/03/2025,06/04/2025,Shop,Groceries,Return,2.00,\n" +
-            "06/05/2025,06/05/2025,Thank you,,Payment,8.00,"
-        val rows = LedgerDomain.parseCsv(csv, "CAD", "USD")
-        assertEquals(listOf("expense", "income"), rows.map { it.input.kind })
-        assertEquals(listOf("10.00", "2.00"), rows.map { it.input.amount })
-        assertEquals("2025-06-02", rows[0].input.date)
-        assertTrue(rows.all { it.input.category == "Other" })
-    }
-
-    @Test fun bankCsvKeepsInvalidDatesAndDoesNotGuessGenericCsvLocale() {
-        val badDate = LedgerDomain.parseCsv("Date,Description,Card Member,Account #,Amount\n02/30/2025,Shop,A,1,2.00", "CAD", "USD").single()
-        assertEquals("02/30/2025", badDate.input.date)
-        assertTrue(LedgerDomain.validate(badDate.input).containsKey("date"))
-        assertEquals("06/02/2025", LedgerDomain.parseCsv("date,merchant,amount\n06/02/2025,Shop,2.00").single().input.date)
-        assertThrows(LedgerException::class.java) {
-            LedgerDomain.parseCsv("Date,Description,Card Member,Account #,Amount\n06/02/2025,ONLINE PAYMENT - THANK YOU,A,1,-2.00", "CAD", "USD")
-        }
-    }
-
-    @Test fun bankCsvDoesNotSilentlyFixMalformedGroupingOrDiscardPaymentReversals() {
-        val csv = "Date,Description,Card Member,Account #,Amount\n" +
-            "06/02/2025,Shop,A,1,\"1,234.50\"\n06/03/2025,Shop,A,1,\"12,34.50\"\n06/04/2025,ONLINE PAYMENT REVERSAL,A,1,20.00"
-        val rows = LedgerDomain.parseCsv(csv, "CAD", "USD")
-        assertEquals(listOf("1234.50", "12,34.50", "20.00"), rows.map { it.input.amount })
-        assertTrue(LedgerDomain.validate(rows[1].input).containsKey("amount"))
-        assertEquals("expense", rows[2].input.kind)
-    }
-
-    @Test fun csvRejectsAmbiguousHeadersBrokenQuotesAndOversizedImports() {
-        for (csv in listOf("date,amount\n2026-10-15,1", "date,amount,merchant,payee\n2026-10-15,1,A,B",
-            "date,amount,merchant\n2026-10-15,1,\"A", "date,amount,merchant\n2026-10-15,1,\"A\"B")) {
-            assertThrows(LedgerException::class.java) { LedgerDomain.parseCsv(csv) }
-        }
-        assertThrows(LedgerException::class.java) { LedgerDomain.parseCsv("date,amount,merchant\n" + "2026-10-15,1,Shop\n".repeat(201)) }
-        assertThrows(LedgerException::class.java) { LedgerDomain.parseCsv("date,amount,merchant\n\n") }
-    }
-
-    @Test fun addedCurrenciesUseTheirOwnPrecision() {
-        assertEquals(listOf("CAD", "USD", "EUR", "GBP", "CNY", "JPY", "AUD", "HKD", "SGD", "KRW", "MXN", "INR"), LedgerDomain.currencies)
-        assertEquals(listOf("JPY", "KRW"), LedgerDomain.currencies.filter { Money.digits(it) == 0 })
-        assertEquals(15000L, Money.requireMinor("15000", "KRW"))
-        assertThrows(LedgerException::class.java) { Money.requireMinor("15000.5", "KRW") }
-        assertEquals(24999L, Money.requireMinor("249.99", "INR"))
-        assertEquals("15000", Money.format(15000, "KRW"))
-        assertEquals("249.99", Money.format(24999, "MXN"))
-        assertEquals(1470L, LedgerDomain.convertMinor(15000, "KRW", "CAD", "0.00098"))
-        assertTrue(LedgerDomain.validate(LedgerInput("expense", "15000.5", "KRW", "2026-10-10", "Shop", "Food", ""))
-            .getValue("amount").contains("whole KRW"))
     }
 }

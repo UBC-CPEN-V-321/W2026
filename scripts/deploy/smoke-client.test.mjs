@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
+import { mockHttpsRequest } from './smoke-request-fixture.mjs';
 import https from 'node:https';
 import { Readable } from 'node:stream';
 import test from 'node:test';
@@ -17,7 +17,7 @@ await test('the command line can only select the configured deployment', () => {
 await test('HTTPS requests pin the destination and preserve method, headers and body', async t => {
   const body = JSON.stringify({ name: 'Smoke check' });
   const headers = { 'Content-Type': 'application/json' };
-  const requestMock = t.mock.method(https, 'request', (options, callback) => {
+  const requestMock = mockHttpsRequest(t, (options, callback, sent) => {
     assert.equal(options.protocol, 'https:');
     assert.equal(options.hostname, new URL(DEPLOYMENT_ORIGIN).hostname);
     assert.equal(options.port, 443);
@@ -25,14 +25,10 @@ await test('HTTPS requests pin the destination and preserve method, headers and 
     assert.equal(options.method, 'POST');
     assert.deepEqual(options.headers, headers);
     assert(options.signal instanceof AbortSignal);
-    const request = new EventEmitter();
-    request.end = sent => {
-      assert.equal(sent, body);
-      const response = Readable.from([Buffer.from('{"ok":'), Buffer.from('true}')]);
-      response.statusCode = 201;
-      queueMicrotask(() => { callback(response); });
-    };
-    return request;
+    assert.equal(sent, body);
+    const response = Readable.from([Buffer.from('{"ok":'), Buffer.from('true}')]);
+    response.statusCode = 201;
+    callback(response);
   });
   assert.deepEqual(await deployedRequest('/api/groups?limit=1', 'POST', headers, body),
     { status: 201, text: '{"ok":true}' });
@@ -48,39 +44,29 @@ await test('invalid paths are rejected before opening a connection', async t => 
 });
 
 await test('redirects fail without requesting the Location destination', async t => {
-  const requestMock = t.mock.method(https, 'request', (_options, callback) => {
-    const request = new EventEmitter();
-    request.end = () => {
-      const response = Readable.from([]);
-      response.statusCode = 302;
-      response.headers = { location: 'https://evil.example' };
-      queueMicrotask(() => { callback(response); });
-    };
-    return request;
+  const requestMock = mockHttpsRequest(t, (_options, callback) => {
+    const response = Readable.from([]);
+    response.statusCode = 302;
+    response.headers = { location: 'https://evil.example' };
+    callback(response);
   });
   await assert.rejects(deployedRequest('/health'), /redirects are not allowed/);
   assert.equal(requestMock.mock.callCount(), 1);
 });
 
 await test('request errors reject instead of leaving the probe pending', async t => {
-  t.mock.method(https, 'request', () => {
-    const request = new EventEmitter();
-    request.end = () => { queueMicrotask(() => request.emit('error', new Error('Connection failed'))); };
-    return request;
+  mockHttpsRequest(t, (_options, _callback, _body, request) => {
+    request.emit('error', new Error('Connection failed'));
   });
   await assert.rejects(deployedRequest('/health'), /Connection failed/);
 });
 
 await test('response errors reject instead of returning incomplete content', async t => {
-  t.mock.method(https, 'request', (_options, callback) => {
-    const request = new EventEmitter();
-    request.end = () => { queueMicrotask(() => {
-      const response = new EventEmitter();
-      response.statusCode = 200;
-      callback(response);
-      response.emit('error', new Error('Response interrupted'));
-    }); };
-    return request;
+  mockHttpsRequest(t, (_options, callback) => {
+    const response = Readable.from([]);
+    response.statusCode = 200;
+    callback(response);
+    response.destroy(new Error('Response interrupted'));
   });
   await assert.rejects(deployedRequest('/health'), /Response interrupted/);
 });

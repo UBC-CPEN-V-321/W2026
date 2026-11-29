@@ -79,10 +79,12 @@ async function main() {
   });
   const server = createServer(app);
   const io = new Server(server, { transports: ['websocket'], serveClient: false });
-  require('./claim-test-controls.cjs')(app, io);
+  const { default: installClaimControls } = await import('./claim-test-controls.mjs');
+  installClaimControls(app, io);
   const { OpenAiDocumentExtractor } = await import('../../dist/ledger/providers.js');
   process.env.OPENAI_API_KEY = 'disposable-device-test';
-  const recognition = require('./receipt-recognition.cjs')(app);
+  const { default: receiptRecognition } = await import('./receipt-recognition.cjs');
+  const recognition = receiptRecognition(app);
   app.use(createApp({ documentExtractor: new OpenAiDocumentExtractor(recognition) }));
   const live = attachSplitSessionLive(io, mongoUserStore, mongoSessionStore);
   let stopping = false;

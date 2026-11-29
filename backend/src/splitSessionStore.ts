@@ -59,6 +59,15 @@ splitSessionSchema.index({ 'operations.operationKey': 1 }, { unique: true, spars
 
 export const SplitSessionModel = model('SplitSession', splitSessionSchema);
 
+export function currentOperation(session: SplitSessionRecord, operationKey: string, actorId: string) {
+  return session.operations.find(operation => operation.operationKey === operationKey && operation.actorId.toString() === actorId);
+}
+
+export function findSessionByOperationKey(operationKey: string) {
+  return SplitSessionModel.findOne().setOptions({ sanitizeFilter: true })
+    .where('operations.operationKey').equals(operationKey).lean<SplitSessionRecord>();
+}
+
 export async function initSplitSessionStore(): Promise<void> {
   await SplitSessionModel.init();
 }

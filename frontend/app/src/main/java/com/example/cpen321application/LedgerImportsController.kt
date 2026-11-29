@@ -12,29 +12,14 @@ internal class LedgerImportsController(private val model: LedgerViewModel) {
     private var reviewJob: Job? = null
     private var reviewGeneration = 0
 
-    fun changeCsvCurrency(currency: String) {
-        with(model) {
-            if (!busy && currency in LedgerDomain.currencies) csvCurrency = currency
-        }
-    }
-
-    fun extractDocument() = with(model) {
-        extractDocumentUsing(localOnly = documentMime == "application/pdf" && bills.target == null)
-    }
-
-    fun extractDocumentWithAi() = with(model) {
-        extractDocumentUsing(localOnly = false)
-    }
-
-    private fun extractDocumentUsing(localOnly: Boolean) {
+    fun extractDocument() {
         with(model) {
             val bytes = documents.pendingDocument ?: return
             val name = documentName ?: return
             val mime = documentMime
-            runOperation(if (mime == "text/csv") "Preparing CSV review…" else "Extracting transactions… This may take a moment.") {
+            runOperation("Extracting transactions… This may take a moment.") {
                 val extraction = withContext(Dispatchers.IO) {
-                    if (mime == "text/csv") LedgerExtraction(repository.previewCsv(bytes.toString(Charsets.UTF_8), csvCurrency.ifBlank { null }))
-                    else repository.previewDocument(name, mime, bytes, localOnly)
+                    repository.previewDocument(name, mime, bytes)
                 }
                 require(extraction.rows.isNotEmpty()) { "No transactions were found. Try another document or enter a transaction manually." }
                 val forGroup = bills.target != null
@@ -67,7 +52,6 @@ internal class LedgerImportsController(private val model: LedgerViewModel) {
             documents.discardBytes()
             documentName = null
             documentMime = ""
-            csvCurrency = ""
             importRows = emptyList()
             importReviews = emptyList()
             editingImportId = null
@@ -85,19 +69,16 @@ internal class LedgerImportsController(private val model: LedgerViewModel) {
         }
     }
 
-    fun selectImportRow(rowId: String, selected: Boolean) {
-        with(model) {
-            if (busy) return
-            importRows = importRows.map { if (it.rowId == rowId) it.copy(selected = selected, acknowledgeDuplicate = false) else it }
-            importRequestId = UUID.randomUUID().toString()
-            requestReview()
-        }
-    }
+    fun selectImportRow(rowId: String, selected: Boolean) =
+        updateRow(rowId) { it.copy(selected = selected, acknowledgeDuplicate = false) }
 
-    fun acknowledgeDuplicate(rowId: String, acknowledged: Boolean) {
+    fun acknowledgeDuplicate(rowId: String, acknowledged: Boolean) =
+        updateRow(rowId) { it.copy(acknowledgeDuplicate = acknowledged) }
+
+    private fun updateRow(rowId: String, change: (LedgerImportRow) -> LedgerImportRow) {
         with(model) {
             if (busy) return
-            importRows = importRows.map { if (it.rowId == rowId) it.copy(acknowledgeDuplicate = acknowledged) else it }
+            importRows = importRows.map { if (it.rowId == rowId) change(it) else it }
             importRequestId = UUID.randomUUID().toString()
             requestReview()
         }
@@ -130,7 +111,7 @@ internal class LedgerImportsController(private val model: LedgerViewModel) {
             if (busy || reviewing) return
             val selected = importReviews.filter { it.row.selected }
             if (selected.isEmpty()) { error = "Select at least one transaction to import."; return }
-            if (selected.any { it.errors.isNotEmpty() || (it.duplicates.isNotEmpty() && !it.row.acknowledgeDuplicate) }) {
+            if (selected.any(LedgerRowReview::needsAttention)) {
                 error = "Fix selected rows and resolve possible duplicates before importing."
                 return
             }

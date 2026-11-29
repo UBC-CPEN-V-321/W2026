@@ -44,9 +44,7 @@ internal class ReceiptImportE2eTest {
         override fun after() {
             try {
                 document?.let { context.contentResolver.delete(it, null, null) }
-                if (::name.isInitialized) LedgerRepository(context).use { repo ->
-                    repo.load().filter { it.sourceFileName == name }.forEach { repo.delete(it.id, it.revision) }
-                }
+                removeImportedRows()
             } finally {
                 previous?.let(storage::save) ?: storage.clear()
                 AccountApi.logout(session.token)
@@ -54,6 +52,14 @@ internal class ReceiptImportE2eTest {
         }
     }
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fixture).around(compose)
+
+    private fun removeImportedRows() {
+        if (!::name.isInitialized) return
+        LedgerRepository(context).use { repo ->
+            val imported = repo.load().filter { it.sourceFileName == name }
+            for (row in imported) repo.delete(row.id, row.revision)
+        }
+    }
 
     private fun publish(kind: String, oversized: Boolean = false) {
         name = "uc01-$kind-$id.pdf"
@@ -102,19 +108,19 @@ internal class ReceiptImportE2eTest {
     private fun calls() = AccountApi.request("GET", "/test/receipt-calls/$name", token = session.token).getInt("count")
     private fun saved() = LedgerRepository(context).use { repo -> repo.load().filter { it.sourceFileName == name } }
     private fun extract() {
-        ui.waitFor("Extract transactions")
-        compose.onNodeWithText("Extract transactions").assertIsEnabled().performClick()
+        ui.waitFor("Extract with OpenAI")
+        compose.onNodeWithText("Extract with OpenAI").assertIsEnabled().performClick()
     }
 
     @Test fun removingSelectedDocumentSkipsRecognition() {
         publish("success")
         openSource()
         pick()
-        ui.waitFor("Extract transactions")
+        ui.waitFor("Extract with OpenAI")
         assertEquals(0, calls())
         list.performScrollToNode(hasText("Remove document"))
         compose.onNodeWithText("Remove document").performClick()
-        compose.onNodeWithText("Extract transactions").assertDoesNotExist()
+        compose.onNodeWithText("Extract with OpenAI").assertDoesNotExist()
         compose.onNodeWithText("Choose a file").assertIsEnabled()
         assertEquals(0, calls())
         assertEquals(0, saved().size)

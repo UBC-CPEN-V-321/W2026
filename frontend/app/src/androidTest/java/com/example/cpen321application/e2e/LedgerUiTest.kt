@@ -123,7 +123,7 @@ class LedgerUiTest {
     }
 
     @Test fun csvFilePickerRequiresDuplicateReviewBeforeAtomicImport() {
-        awaitDashboard()
+        signInForDocumentImport()
         val currency = currentCurrency()
         createTransaction("7", "expense")
         val today = LocalDate.now(ZoneOffset.UTC).toString()
@@ -258,8 +258,7 @@ class LedgerUiTest {
     }
 
     @Test fun unavailableExchangeRatePreservesReviewAndRetriesAtomically() {
-        com.example.cpen321application.integration.FullStackBackend.assumeEnabled()
-        check(BuildConfig.API_BASE_URL.trimEnd('/') == "http://10.0.2.2:3000")
+        signInForDocumentImport()
         val base = currentCurrency()
         val foreign = if (base == "USD") "CAD" else "USD"
         val date = LedgerDatabase(context).use { db ->
@@ -298,14 +297,27 @@ class LedgerUiTest {
             val converted = rows.single { it.input.currency == foreign }
             check(converted.fx.convertedMinor == Money.requireMinor("10", base) && converted.fx.rateDate == date)
         } finally {
-            try { connection("clear") } finally {
-                LedgerRepository(context).use { repo -> saved().forEach { repo.delete(it.id, it.revision) } }
-                LedgerDatabase(context).use { db ->
-                    db.writableDatabase.delete("ledger_rates", "cache_key = ? AND source = ?",
-                        arrayOf("$foreign|$base|$date", "Device test quote"))
-                }
-            }
+            try { connection("clear") } finally { clearExchangeFixture(file, foreign, base, date) }
         }
+    }
+
+    private fun clearExchangeFixture(file: String, foreign: String, base: String, date: String) {
+        LedgerRepository(context).use { repo ->
+            val imported = repo.load().filter { it.sourceFileName == file }
+            for (row in imported) repo.delete(row.id, row.revision)
+        }
+        LedgerDatabase(context).use { db ->
+            db.writableDatabase.delete("ledger_rates", "cache_key = ? AND source = ?",
+                arrayOf("$foreign|$base|$date", "Device test quote"))
+        }
+    }
+
+    private fun signInForDocumentImport() {
+        com.example.cpen321application.integration.FullStackBackend.assumeEnabled()
+        check(BuildConfig.API_BASE_URL.trimEnd('/') == "http://10.0.2.2:3000")
+        FullStackUi(compose).register(TestAccount())
+        compose.onNodeWithTag("section-Expenses").performClick()
+        awaitDashboard()
     }
 
     private fun previewCsv(file: String, rows: List<String>) {
@@ -313,9 +325,11 @@ class LedgerUiTest {
         compose.onNodeWithText("Add a bill").performClick()
         compose.onNodeWithText("Choose a file").performClick()
         selectDocumentInPicker(file)
-        awaitEnabled("Preview CSV")
+        compose.waitUntil(10_000) { compose.activity.hasWindowFocus() }
+        awaitEnabled("Extract with OpenAI")
         compose.onNodeWithTag("ledger-import").performScrollToNode(hasText(file))
-        compose.onNodeWithText("Preview CSV").performClick()
+        compose.onNodeWithText("Extract with OpenAI").assertIsEnabled().performClick()
+        FullStackUi(compose).waitFor("Confirm import (${rows.size})")
     }
 
     private fun createTransaction(amount: String, kind: String) {

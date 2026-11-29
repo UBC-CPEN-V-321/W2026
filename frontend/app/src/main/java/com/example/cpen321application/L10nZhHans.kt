@@ -160,6 +160,7 @@ internal val ZH_HANS: Map<String, String> = mapOf(
     "Review" to "核对",
     "Take a photo" to "拍照",
     "Apply changes" to "应用更改",
+    "Extract with OpenAI" to "使用 OpenAI 提取",
     "Extract transactions" to "提取交易",
     "Currency snapshot" to "货币快照",
     "Error" to "错误",

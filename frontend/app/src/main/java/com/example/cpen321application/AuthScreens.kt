@@ -200,7 +200,7 @@ internal fun AuthFlow(
     BackHandler(screen != AuthMode.SignIn && screen != startMode && !form.request.working) {
         if (screen in GOOGLE_MODES) actions.cancelGoogle() else form.switchTo(AuthMode.SignIn)
     }
-    Text(t("* Required fields"), style = MaterialTheme.typography.bodySmall)
+    Text(t("* Required fields"), style = MaterialTheme.typography.bodyMedium)
     if (screen == AuthMode.SignIn) SignInForm(form, actions) else AccountForm(form, actions, screen)
 }
 
