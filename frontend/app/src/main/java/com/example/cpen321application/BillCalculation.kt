@@ -8,8 +8,7 @@ internal data class BillCalculation(
     val missingParticipants: List<String>, val shares: List<BillShare>, val valid: Boolean,
 )
 
-/** Modes a bill can be saved with. Adjusted bills can only be edited, not created. */
-private val SAVABLE_MODES = setOf("equal", "custom", "percentage")
+private val NEW_BILL_MODES = setOf("equal", "custom", "percentage")
 
 // What one split mode produces. A mode leaves the fields it does not use at their defaults.
 private data class ModeSplit(
@@ -52,8 +51,9 @@ private fun BillDraft.isSavable(
     return inputsReady && peopleReady && modeAllowed(bill) && sharesMatch
 }
 
+// Adjusted bills from older versions can still be edited, but new bills cannot use the mode.
 private fun BillDraft.modeAllowed(bill: GroupBill?): Boolean =
-    mode in SAVABLE_MODES || (mode == "adjusted" && bill?.splitMode == "adjusted")
+    mode in NEW_BILL_MODES || (mode == "adjusted" && bill?.splitMode == "adjusted")
 
 // The typed final total with its tax and tip, before any shares.
 private fun BillDraft.finalTotalSplit(digits: Int): ModeSplit {
