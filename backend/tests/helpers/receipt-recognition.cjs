@@ -23,8 +23,9 @@ module.exports = function receiptRecognition(app) {
   const calls = new Map();
   app.get('/test/receipt-calls/:name', (req, res) => { res.json({ count: calls.get(req.params.name) || 0 }); });
   return (_url, options) => {
-    if (typeof options.body !== 'string') return new Response(null, { status: 400 });
-    const [, file] = JSON.parse(options.body).input[0].content;
+    const body = options.body;
+    if (typeof body !== 'string') return new Response(null, { status: 400 });
+    const [, file] = JSON.parse(body).input[0].content;
     if (file?.type === 'input_text' && typeof file.text === 'string') return statementResponse(file.text);
     const name = file?.filename;
     if (typeof name !== 'string' || !/^uc01-(success|retry|group|size)-[a-f0-9]{8}\.pdf$/.test(name) ||

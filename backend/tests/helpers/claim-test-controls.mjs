@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 
 function sameSession(candidate, target) {
   if (typeof candidate !== 'string') return false;
+  /** @param {string} value */
   const digest = value => createHash('sha256').update(value).digest();
   return timingSafeEqual(digest(candidate), digest(target));
 }
@@ -16,7 +17,8 @@ export default function installClaimControls(app, io) {
   function tokenOf(socket) {
     const value = socket.handshake.auth?.token;
     if (typeof value === 'string') return value;
-    return socket.handshake.headers.authorization?.replace(/^Bearer /, '');
+    const header = socket.handshake.headers.authorization;
+    return typeof header === 'string' ? header.replace(/^Bearer /, '') : undefined;
   }
   namespace.use((socket, next) => {
     if (offline.has(tokenOf(socket))) socket.conn.transport.socket.terminate();
@@ -30,7 +32,6 @@ export default function installClaimControls(app, io) {
       case 'offline': {
         let dropped = 0;
         offline.add(token);
-        const targetSessions = namespace.sockets.values();
         for (const socket of namespace.sockets.values()) {
           if (sameSession(tokenOf(socket), token)) {
             socket.conn.transport.socket.terminate();
@@ -54,11 +55,11 @@ export default function installClaimControls(app, io) {
     if (!gate || gate.used) { next(); return; }
     gate.used = true;
     res.once('finish', () => { gate.status = res.statusCode; });
-    const timer = setTimeout(() => gate.release?.(), 10000);
+    const timer = setTimeout(() => { gate.release?.(); }, 10000);
     gate.release = () => {
       clearTimeout(timer);
       delete gate.release;
       next();
     };
   });
-};
+}
