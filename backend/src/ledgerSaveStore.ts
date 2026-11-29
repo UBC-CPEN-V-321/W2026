@@ -1,4 +1,4 @@
-import mongoose, { Schema, model, type Types } from 'mongoose';
+import { Schema, model, type Types } from 'mongoose';
 import { CURRENCIES, type Currency } from './currencies';
 
 export const LEDGER_SAVE_SLOTS = [1, 2, 3] as const;
@@ -51,56 +51,41 @@ ledgerSaveSchema.index({ userId: 1, slot: 1 }, { unique: true });
 
 export const LedgerSaveModel = model('LedgerSave', ledgerSaveSchema);
 
-type LedgerSaveDocument = Omit<LedgerSave, 'records'> & { _id: Types.ObjectId; userId: Types.ObjectId; records?: LedgerSaveRecord[] };
+export type LedgerSaveDocument = Omit<LedgerSave, 'records'> & {
+  _id: Types.ObjectId; userId: Types.ObjectId; records?: LedgerSaveRecord[];
+};
 
-const SUMMARY_FIELDS = 'name slot revision savedAt deviceName baseCurrency recordCount';
+export const SUMMARY_FIELDS = 'name slot revision savedAt deviceName baseCurrency recordCount';
 const DUPLICATE_KEY = 11000;
 
-function summary(doc: LedgerSaveDocument): LedgerSaveSummary {
+export function summary(doc: LedgerSaveDocument): LedgerSaveSummary {
   return { name: doc.name ?? '', slot: doc.slot, revision: doc.revision, savedAt: doc.savedAt, deviceName: doc.deviceName,
     baseCurrency: doc.baseCurrency, recordCount: doc.recordCount };
 }
 
-export const mongoLedgerSaveStore: LedgerSaveStore = {
-  async list(userId) {
-    if (!mongoose.isValidObjectId(userId)) return [];
-    const docs = await LedgerSaveModel.find({ userId }).select(SUMMARY_FIELDS).sort({ slot: 1 }).lean<LedgerSaveDocument[]>();
-    return docs.map(summary);
-  },
-  async find(userId, slot) {
-    if (!mongoose.isValidObjectId(userId)) return null;
-    const doc = await LedgerSaveModel.findOne({ userId, slot }).lean<LedgerSaveDocument>();
-    return doc ? { ...summary(doc), records: doc.records ?? [] } : null;
-  },
-  async put(userId, slot, content, expectedRevision) {
-    const fields = { ...content, name: content.name ?? '', recordCount: content.records.length, savedAt: new Date() };
-    if (expectedRevision === null) {
-      try {
-        const created = await LedgerSaveModel.create({ userId, slot, revision: 1, ...fields });
-        return summary(created.toObject<LedgerSaveDocument>());
-      } catch (error) {
-        if (typeof error === 'object' && error !== null && 'code' in error && error.code === DUPLICATE_KEY) throw new LedgerSaveConflictError();
-        throw error;
-      }
-    }
-    const updated = await LedgerSaveModel.findOneAndUpdate({ userId, slot, revision: expectedRevision },
-      { $set: fields, $inc: { revision: 1 } }, { returnDocument: 'after', runValidators: true })
-      .select(SUMMARY_FIELDS).lean<LedgerSaveDocument>();
-    if (!updated) throw new LedgerSaveConflictError();
-    return summary(updated);
-  },
-  async rename(userId, slot, name, expectedRevision) {
-    const updated = await LedgerSaveModel.findOneAndUpdate({ userId, slot, revision: expectedRevision },
-      { $set: { name }, $inc: { revision: 1 } }, { returnDocument: 'after', runValidators: true })
-      .select(SUMMARY_FIELDS).lean<LedgerSaveDocument>();
-    if (!updated) throw new LedgerSaveConflictError();
-    return summary(updated);
-  },
-  async delete(userId, slot, expectedRevision) {
-    const result = await LedgerSaveModel.deleteOne({ userId, slot, revision: expectedRevision });
-    if (result.deletedCount === 0 && await LedgerSaveModel.exists({ userId, slot })) throw new LedgerSaveConflictError();
-  },
-};
+export function fullSave(doc: LedgerSaveDocument): LedgerSave {
+  return { ...summary(doc), records: doc.records ?? [] };
+}
+
+/** Fills an empty slot. Another device filling it first is a conflict, not a server error. */
+export async function createSlot(userId: string, slot: number, fields: object): Promise<LedgerSaveSummary> {
+  try {
+    const created = await LedgerSaveModel.create({ userId, slot, revision: 1, ...fields });
+    return summary(created.toObject<LedgerSaveDocument>());
+  } catch (error) {
+    if ((error as { code?: number }).code === DUPLICATE_KEY) throw new LedgerSaveConflictError();
+    throw error;
+  }
+}
+
+/** Changes a slot only while it still holds [expectedRevision], and moves it to the next revision. */
+export async function updateAtRevision(userId: string, slot: number, expectedRevision: number, fields: object): Promise<LedgerSaveSummary> {
+  const updated = await LedgerSaveModel.findOneAndUpdate({ userId, slot, revision: expectedRevision },
+    { $set: fields, $inc: { revision: 1 } }, { returnDocument: 'after', runValidators: true })
+    .select(SUMMARY_FIELDS).lean<LedgerSaveDocument>();
+  if (!updated) throw new LedgerSaveConflictError();
+  return summary(updated);
+}
 
 export async function initLedgerSaveStore(): Promise<void> {
   await LedgerSaveModel.init();

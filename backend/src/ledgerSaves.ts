@@ -3,9 +3,10 @@ import { Router, type Response } from 'express';
 import { isSupportedCurrencyCode } from './currencies';
 import { convertMinor, LedgerValidationError, validateInput } from './ledger/domain';
 import {
-  LEDGER_SAVE_SLOTS, LedgerSaveConflictError, mongoLedgerSaveStore,
+  LEDGER_SAVE_SLOTS, LedgerSaveConflictError,
   type LedgerSaveContent, type LedgerSaveRecord, type LedgerSaveStore, type LedgerSaveSummary,
 } from './ledgerSaveStore';
+import { mongoLedgerSaveStore } from './mongoLedgerSaveStore';
 import { requireSession, type AuthenticatedLocals } from './session';
 import type { SessionStore, UserStore } from './userStore';
 

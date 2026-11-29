@@ -69,7 +69,7 @@ class GroupMembershipIntegrationTest {
         val reader = object : GroupExpenseReader {
             override fun groups(token: String) = emptyList<ExpenseGroup>()
             override fun summary(token: String, groupId: String) =
-                GroupExpenseApi.parseSummary(api("GET", "/api/groups/$groupId/summary", 200, owner))
+                parseGroupSummary(api("GET", "/api/groups/$groupId/summary", 200, owner))
         }
         val connection: @Composable (String, String, SplitLiveCallbacks) -> Unit = { token, group, callbacks ->
             GroupSplitLiveConnection(token, group, callbacks, base)
