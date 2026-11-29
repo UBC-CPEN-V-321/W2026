@@ -205,6 +205,51 @@ class GroupExpensesUiTest {
         compose.onNodeWithText("+ Add a bill").assertExists()
     }
 
+    @Test fun groupPageRecoversClaimEntryAfterTransientSnapshotFailure() {
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        showGroupPage(object : GroupExpenseReader {
+            override fun groups(token: String) = listOf(summary.group)
+            override fun summary(token: String, groupId: String) = this@GroupExpensesUiTest.summary
+            override fun openSplits(token: String, groupId: String): List<GroupSplitSession> {
+                if (reads.incrementAndGet() == 1) throw java.io.IOException("Snapshot connection lost")
+                return listOf(split("Dinner"))
+            }
+        })
+        compose.waitUntil(10000) { compose.onAllNodesWithText("+ Add a bill").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10000) { compose.onAllNodesWithText("Claim items · Dinner").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(2, reads.get())
+    }
+
+    @Test fun subscriptionRefreshKeepsTheFirstOpenSplitSnapshot() {
+        val firstRead = java.util.concurrent.CountDownLatch(1)
+        val finishFirst = java.util.concurrent.CountDownLatch(1)
+        val finishRefresh = java.util.concurrent.CountDownLatch(1)
+        var live: SplitLiveCallbacks? = null
+        showGroupPage(object : GroupExpenseReader {
+            override fun groups(token: String) = listOf(summary.group)
+            override fun summary(token: String, groupId: String) = this@GroupExpensesUiTest.summary
+            override fun openSplits(token: String, groupId: String): List<GroupSplitSession> {
+                val initial = firstRead.count != 0L
+                firstRead.countDown()
+                val gate = if (initial) finishFirst else finishRefresh
+                check(gate.await(40, java.util.concurrent.TimeUnit.SECONDS))
+                return listOf(split(if (initial) "Dinner" else "Lunch"))
+            }
+        }) { live = it }
+        try {
+            compose.waitUntil(10000) { firstRead.count == 0L }
+            compose.runOnIdle { checkNotNull(live).subscribed() }
+            compose.waitForIdle()
+            finishFirst.countDown()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("Claim items · Dinner").fetchSemanticsNodes().isNotEmpty() }
+            finishRefresh.countDown()
+            compose.waitUntil(10000) { compose.onAllNodesWithText("Claim items · Lunch").fetchSemanticsNodes().isNotEmpty() }
+        } finally {
+            finishFirst.countDown()
+            finishRefresh.countDown()
+        }
+    }
+
     @Test fun severalOpenSplitsShareOneEntry() {
         openGroupWith(listOf(split("Dinner"), split("Lunch")))
         compose.waitUntil(10000) { compose.onAllNodesWithText("Claim items · 2 open splits").fetchSemanticsNodes().isNotEmpty() }

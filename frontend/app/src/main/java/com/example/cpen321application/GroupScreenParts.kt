@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -65,8 +66,12 @@ internal fun GroupScreenEffects(state: GroupScreenState, session: Session, callb
     LaunchedEffect(state.selectedId, state.editing, state.editingBillId, state.splitSessionOpen, state.creating, state.settingsOpen) {
         callbacks.onNavigate()
     }
-    LaunchedEffect(session.token, state.selectedId, state.revision) {
-        state.load(session.token, services.reader, callbacks.onSessionExpired)
+    LaunchedEffect(session.token, state.selectedId) {
+        // Finish the current read before handling refreshes for this same group.
+        // Navigation or a session change still cancels the old group's work.
+        snapshotFlow { state.revision }.collect {
+            state.load(session.token, services.reader, callbacks.onSessionExpired)
+        }
     }
     val context = LocalContext.current
     LaunchedEffect(state.summary) { state.summary?.let { syncImportedShares(state, it, session, services, context) } }

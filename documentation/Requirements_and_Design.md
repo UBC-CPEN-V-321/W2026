@@ -8,6 +8,7 @@
 
 | Change Date | Modified Sections | Rationale |
 | --- | --- | --- |
+| 2026-11-28 | 2.4, 2.5, 3.7 | UC-01: selecting a document stages it locally. Extract with OpenAI submits it for recognition, and Confirm import saves the reviewed entry. |
 | 2026-11-28 | 2.1, 2.3, 2.4, 2.6, 3.1, 3.3–3.6, 3.8 | Bank statements, including CSV files, are now read by OpenAI instead of the on-device CSV parser and the backend PDF parser, so the PDF.js dependency and statement-preview route are gone. NFR-3 no longer lists CSV import as an offline action. |
 | 2026-11-28 | 3.7 | Added User lifelines and user-facing interactions to the UC-03 and UC-04 sequence diagrams. |
 | 2026-11-27 | 2.4, 3.4, 3.6 | Internal Component Interfaces now lists only the calls one backend component makes to another, instead of code entry points. Figure 2 adds the three calls it was missing: removeAccountGroups, and validateInput from User Management and Group Bill Splitting. Delete Account now matches the app: it asks for confirmation rather than a password, clears the device ledger, and passes owned groups to the next member. |
@@ -65,7 +66,7 @@ Figure 1 shows every use case in Section 2.4, its actors, and the external syste
 | **Group Member** | An Authenticated User included in an active group can view its expenses, create expenses, share a personal expense to the group, import their own share, generate invitations, rename the group, leave the group, and claim or release receipt items in a split session. They can edit or delete a shared expense they created. |
 | **Group Owner** | Group owner can remove members, delete the group, edit or delete any expense in it, and start and finalize split sessions. Leaving as the owner deletes the group.|
 | **Google Authentication** | Provides Google identity evidence verified by User Management. Ledger issues its own session after verification. |
-| **OpenAI Document Recognition** | Extracts transaction suggestions from explicitly submitted images, PDFs and CSV files. Current receipt extraction returns a transaction for the receipt total, not claimable item units; split-session items are entered manually. |
+| **OpenAI Document Recognition** | Extracts transaction suggestions from explicitly submitted images, PDFs and CSV files. For a single receipt, it returns the total and item details used to prefill the group split form. |
 | **Exchange-rate Service (Frankfurter / ECB)** | Supplies historical exchange-rate quotes. Expense Management uses those quotes to calculate reporting-currency amounts on Android. |
 
 ### 2.4. Use Case Descriptions
@@ -84,7 +85,7 @@ Figure 1 shows every use case in Section 2.4, its actors, and the external syste
 
 | Use case | Description |
 | --- | --- |
-| **Import a Receipt (UC-01)** | While signed in, choose **Add a bill**, then take a receipt photo or choose an image or PDF. Images are compressed on the device to 5 MiB; PDFs can be up to 20 MB. The backend sends the document to OpenAI Document Recognition, which returns the transaction and, for a single receipt, its items, tax and tip. The user checks and corrects the result before anything is saved: a personal bill is saved to the device after confirmation, and a group bill opens the group expense form with the receipt filled in. |
+| **Import a Receipt (UC-01)** | While signed in, choose **Add a bill**, then take a receipt photo or choose an image or PDF. Images are compressed on the device to 5 MiB; PDFs can be up to 20 MB. After the user taps **Extract with OpenAI**, the backend sends the document to OpenAI Document Recognition, which returns the transaction and, for a single receipt, its items, tax and tip. The user checks and corrects the result before anything is saved: a personal bill is saved to the device after confirmation, and a group bill opens the group expense form with the receipt filled in. |
 | **Import a Bank Statement** | While signed in, choose a CSV or PDF statement and click **Extract with OpenAI**. OpenAI Document Recognition reads the rows, whatever the bank or column layout. Up to 200 rows appear for review; only the selected, valid rows are saved. |
 | **Manually Add an Entry** | Enter an income or expense with amount, currency, date, merchant, category and optional notes. The form points out invalid fields, and the entry is saved on the device. |
 | **Edit Personal Record** | Open a record to change its amount, currency, date, merchant, category or notes, then save. A revision check stops an edit from overwriting a newer version. A record already shared to a group is a separate copy, so later edits do not reach the group. |
@@ -129,25 +130,25 @@ Figure 1 shows every use case in Section 2.4, its actors, and the external syste
 
 **Main success scenario**
 
-1. The user clicks "+ Add a bill" button from My Expenses.
+1. The user taps "Add a bill" in My Expenses.
 2. The system displays optional sources for user to import a receipt, including
     - "Choose a file" button, and
-    - "Take a receipt photo" button. 
+    - "Take a photo" button.
 3. The user clicks one of the buttons.
 4. The system redirects to the mobile file manager or the camera. 
-5. The user uploads a file or take a photo. 
-6. The system requests user permission to upload the file to OpenAI to extract transaction information.
-7. The user clicks "Send to OpenAI & extract".
-8. The system extracts receipt-related information in the file and return to the processed entry to user.
-9. The user clicks "Save transactions".
+5. The user selects a local file or takes a photo.
+6. The app shows the selected document and the "Extract with OpenAI" action. The user can remove the document before submission.
+7. The user taps "Extract with OpenAI". Only then does the app send the document through the backend to OpenAI for recognition.
+8. The app shows the extracted transaction for review and correction.
+9. The user taps "Confirm import (1)" to save the reviewed transaction.
 10. The system updates local database with the transaction entry, and displays success notification to the user.
 
 **Failure scenarios**
 
-5a. The user uploads a file larger than 20 MB.
+5a. The user selects a PDF larger than 20 MiB.
  - 5a1. The system returns to the status by the end of step 2, and displays an error "This file is too large. Choose a file of 20 MB or smaller."
 7a. The OpenAI recognition API is down and could not complete information extraction.
- - 7a1. The system returns to the status by the end of step 6, and displays an error "Document recognition failed. Check the server API configuration or try another document."
+ - 7a1. The app retains the selected document for retry and displays the error "Document recognition failed. Check the server API configuration or try another document."
 
 
 #### UC-02 — Resolve Duplicate Candidates
@@ -290,7 +291,7 @@ Android SQLite stores the working personal ledger on the device so users can rec
 | Module | Current interface and purpose | Boundary |
 | --- | --- | --- |
 | **Google Authentication** | `verifyGoogleToken(idToken, audience)` uses `google-auth-library` to verify Google tokens and obtain verified identity evidence. | Used by User Management; Ledger issues its own session rather than using the Google token as a group API session. |
-| **OpenAI Document Recognition** | `OpenAiDocumentExtractor.extract(file, defaultCurrency): Promise<Extraction>` calls the Responses API with structured transaction output. | Used by Bill Import after explicit submission by a signed-in user. Requires backend-only configuration. Current receipt output is a transaction total, not an itemized claiming model. |
+| **OpenAI Document Recognition** | `OpenAiDocumentExtractor.extract(file, defaultCurrency): Promise<Extraction>` calls the Responses API with structured transaction output. | Used by Bill Import after explicit submission by a signed-in user. Requires backend-only configuration. A single receipt can include a total, items, tax and tip for review. |
 | **Exchange-rate Service (Frankfurter / ECB)** | `FrankfurterFxProvider.quote(from, to, date): Promise<ExchangeQuote>` requests historical rates from Frankfurter. | Implemented. Returns `{rate, date, source}`; Expense Management performs amount conversion. A prior effective date is accepted only within the configured seven-day tolerance. |
 
 ### 3.4. Main Interfaces
@@ -432,7 +433,38 @@ In Figure 2, an arrow from A to B means A calls an interface defined in B; the l
 
 #### UC-01 — Import a Receipt
 
-![UC-01 — Import a Receipt](images/requirements-and-design/uc-01-import-a-receipt.png)
+```mermaid
+sequenceDiagram
+    actor User
+    participant App as Android app
+    participant API as Bill Import
+    participant Auth as User Management
+    participant AI as OpenAI
+    participant DB as Local SQLite
+    User->>App: Add a bill, then select a file or take a photo
+    alt File exceeds the size limit (5a)
+        App-->>User: Show size error and offer sources again
+    else Document ready
+        App-->>User: Show selected document and extraction action
+        User->>App: Extract with OpenAI
+        App->>API: POST /api/ledger/imports/preview
+        API->>Auth: Verify signed-in session
+        Auth-->>API: Authenticated user
+        API->>AI: Extract receipt details
+        alt Recognition succeeds
+            AI-->>API: Transaction and receipt details
+            API-->>App: Return extracted data for review
+            User->>App: Review entry and confirm import
+            App->>DB: Save reviewed transaction
+            DB-->>App: Saved
+            App-->>User: Show entry and success notice
+        else Recognition fails (7a)
+            AI-->>API: Service error
+            API-->>App: Recognition failed
+            App-->>User: Show error and keep document for retry
+        end
+    end
+```
 
 #### UC-02 — Resolve Duplicate Candidates
 

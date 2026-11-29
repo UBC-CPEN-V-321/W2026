@@ -30,9 +30,62 @@ async function main() {
     const user = await mongoUserStore.create({ email: `membership-${randomUUID()}@example.com`, displayName });
     res.status(201).json(await startSession(mongoSessionStore, user));
   }
-  app.use(createApp());
+  // Interrupt only the selected group's share writes in the disposable UC-03 test.
+  const disconnectedGroups = new Set();
+  app.put('/test/share-connection/:groupId/:state', (req, res) => {
+    const { groupId, state } = req.params;
+    if (!/^[a-f0-9]{24}$/.test(groupId) || !['online', 'offline'].includes(state)) {
+      res.status(400).end(); return;
+    }
+    if (state === 'offline') disconnectedGroups.add(groupId);
+    else disconnectedGroups.delete(groupId);
+    res.json({});
+  });
+  app.post('/api/groups/:groupId/shared-entries', (req, _res, next) => {
+    if (disconnectedGroups.has(req.params.groupId)) req.socket.destroy();
+    else next();
+  });
+  // UC-05 disconnects just this test session's creation requests before they reach MongoDB.
+  const disconnectedCreators = new Set();
+  app.put('/test/group-creation/:state', (req, res) => {
+    const session = req.get('authorization');
+    if (!session || !['online', 'offline'].includes(req.params.state)) {
+      res.status(400).end(); return;
+    }
+    if (req.params.state === 'offline') disconnectedCreators.add(session);
+    else disconnectedCreators.delete(session);
+    res.json({});
+  });
+  app.post('/api/groups', (req, _res, next) => {
+    if (disconnectedCreators.has(req.get('authorization'))) req.socket.destroy();
+    else next();
+  });
+  // Scope the simulated exchange outage to the uncached quote selected by the device test.
+  const testQuotes = new Map();
+  app.put('/test/exchange/:from/:to/:date/:state', (req, res) => {
+    const { from, to, date, state } = req.params;
+    const key = [from, to, date].join('|');
+    if (!['offline', 'online', 'clear'].includes(state)) return res.sendStatus(400);
+    if (state === 'clear') testQuotes.delete(key);
+    else testQuotes.set(key, state);
+    res.json({});
+  });
+  app.get('/api/ledger/exchange', (req, res, next) => {
+    const { from, to, date } = req.query;
+    const state = testQuotes.get([from, to, date].join('|'));
+    if (state === 'offline') return req.socket.destroy();
+    if (state === 'online') return res.json({ rate: '1.25', date, source: 'Device test quote' });
+    next();
+  });
   const server = createServer(app);
   const io = new Server(server, { transports: ['websocket'], serveClient: false });
+  const { default: installClaimControls } = await import('./claim-test-controls.mjs');
+  installClaimControls(app, io);
+  const { OpenAiDocumentExtractor } = await import('../../dist/ledger/providers.js');
+  process.env.OPENAI_API_KEY = 'disposable-device-test';
+  const { default: receiptRecognition } = await import('./receipt-recognition.cjs');
+  const recognition = receiptRecognition(app);
+  app.use(createApp({ documentExtractor: new OpenAiDocumentExtractor(recognition) }));
   const live = attachSplitSessionLive(io, mongoUserStore, mongoSessionStore);
   let stopping = false;
   async function stop() {

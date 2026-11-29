@@ -14,6 +14,9 @@ import androidx.test.uiautomator.UiSelector
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
@@ -58,6 +61,8 @@ import java.time.ZoneOffset
 class LedgerUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private val merchant = "Ledger UI ${UUID.randomUUID()}"
+    private var previousSession: Session? = null
+    private var importSession: Session? = null
     private var savedTransactions = false
     private var downloadFixtureUri: Uri? = null
     private var legacyDownloadId: Long? = null
@@ -120,36 +125,46 @@ class LedgerUiTest {
     }
 
     @Test fun csvFilePickerRequiresDuplicateReviewBeforeAtomicImport() {
-        awaitDashboard()
-        org.junit.Assume.assumeTrue("This scenario uses live document recognition",
-            InstrumentationRegistry.getArguments().getString("ledgerFullStack") == "true")
-        FullStackUi(compose).register(TestAccount())
-        compose.onNodeWithTag("section-Expenses").performClick()
-        awaitDashboard()
+        signInForDocumentImport()
         val currency = currentCurrency()
         createTransaction("7", "expense")
         val today = LocalDate.now(ZoneOffset.UTC).toString()
         val fileName = "ui-${UUID.randomUUID().toString().take(8)}.csv"
-        publishCsv(fileName, "date,merchant,amount,currency,category,kind,notes\n" +
-            "$today,$merchant,7,$currency,Other,expense,duplicate candidate\n" +
-            "$today,$merchant,12,$currency,Food,expense,new transaction\n")
-
-        compose.onNodeWithText("Add a bill").performClick()
-        compose.onNodeWithText("Choose a file").performClick()
-        selectDocumentInPicker(fileName)
-        compose.waitUntil(10_000) { compose.activity.hasWindowFocus() }
-        awaitEnabled("Extract with OpenAI")
-        compose.onNodeWithTag("ledger-import").performScrollToNode(hasText(fileName))
-        compose.onNodeWithText("Extract with OpenAI").assertIsEnabled().performClick()
-        compose.waitUntil(180_000) { compose.onAllNodesWithText("Confirm import (2)").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Confirm import (2)").assertIsNotEnabled()
-        compose.onNodeWithTag("ledger-import").performScrollToNode(hasText("Possible duplicate"))
+        previewCsv(fileName, listOf(
+            "$today,$merchant,7,$currency,Other,expense,duplicate candidate",
+            "$today,$merchant,12,$currency,Food,expense,keep from this CSV",
+            "$today,$merchant,12,$currency,Food,expense,skip from this CSV"
+        ))
+        val list = compose.onNodeWithTag("ledger-import")
+        awaitNotice("3 selected rows need attention")
+        compose.onNodeWithText("Confirm import (3)").assertIsNotEnabled()
+        fun visible(text: String, substring: Boolean = false) {
+            list.performScrollToNode(hasText(text, substring = substring))
+            compose.onAllNodesWithText(text, substring = substring).onFirst().assertExists()
+        }
+        visible("1. $merchant")
+        visible("$currency 7 · Expense")
+        visible("$today · Other")
+        visible("Possible duplicate")
+        visible("$merchant · $currency " + Money.format(Money.requireMinor("7", currency), currency))
+        val existingDate = LedgerRepository(context).use { repo -> repo.load().single { it.input.merchant == merchant }.input.date }
+        visible("$existingDate · Already in your ledger", substring = true)
         captureIfRequested("ledger-import-review")
-        compose.onNodeWithTag("ledger-import").performScrollToNode(hasText("Keep this transaction anyway"))
-        compose.onNodeWithContentDescription("Keep transaction 1 despite possible duplicates").performClick()
+        visible("$today · In this import", substring = true)
+        val skip = "Include transaction 3, $merchant"
+        list.performScrollToNode(hasContentDescription(skip))
+        compose.onNodeWithContentDescription(skip).performScrollTo().performClick()
+        awaitNotice("1 selected row needs attention")
+        compose.onNodeWithText("Confirm import (2)").assertIsNotEnabled()
+        val keep = "Keep transaction 1 despite possible duplicates"
+        list.performScrollToNode(hasContentDescription(keep))
+        compose.onNodeWithContentDescription(keep).performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription(keep).assertIsOn()
         awaitEnabled("Confirm import (2)")
         compose.onNodeWithText("Confirm import (2)").performClick()
         awaitNotice("2 transactions imported.")
+        val imported = LedgerRepository(context).use { repo -> repo.load().filter { it.sourceFileName == fileName } }
+        check(imported.map { it.input.notes }.sorted() == listOf("duplicate candidate", "keep from this CSV"))
         searchForMerchant()
         assertFilteredCount(3)
         showRecord(hasText("CSV import") and hasText(expenseAmount("7", currency)))
@@ -244,6 +259,93 @@ class LedgerUiTest {
         showRecord(hasText("IN"))
     }
 
+    @Test fun unavailableExchangeRatePreservesReviewAndRetriesAtomically() {
+        signInForDocumentImport()
+        val base = currentCurrency()
+        val foreign = if (base == "USD") "CAD" else "USD"
+        val date = LedgerDatabase(context).use { db ->
+            generateSequence(LocalDate.of(2020, 1, 6)) { it.plusDays(1) }
+                .first { db.cachedRate(foreign, base, it.toString()) == null }.toString()
+        }
+        val file = "fx-$merchant.csv"
+        fun connection(state: String) {
+            AccountApi.request("PUT", "/test/exchange/$foreign/$base/$date/$state")
+        }
+        fun saved() = LedgerRepository(context).use { repo -> repo.load().filter { it.sourceFileName == file } }
+        connection("offline")
+        try {
+            previewCsv(file, listOf(
+                "$date,$merchant,5,$base,Food,expense,local row",
+                "$date,$merchant,8,$foreign,Food,expense,keep foreign row",
+                "$date,$merchant,8,$foreign,Food,expense,skip foreign row"
+            ))
+            awaitNotice("2 selected rows need attention")
+            val skip = "Include transaction 3, $merchant"
+            compose.onNodeWithTag("ledger-import").performScrollToNode(hasContentDescription(skip))
+            compose.onNodeWithContentDescription(skip).performScrollTo().performClick()
+            awaitEnabled("Confirm import (2)")
+            compose.onNodeWithText("Confirm import (2)").performClick()
+            awaitNotice("Cannot reach or read the backend. Check the connection and retry; saved transactions remain on this device.")
+            compose.onNodeWithText("OK").performClick()
+            check(saved().isEmpty()) { "The failed batch wrote ledger rows" }
+            compose.onNodeWithTag("ledger-import").performScrollToNode(hasContentDescription(skip))
+            compose.onNodeWithContentDescription(skip).assertIsOff()
+            awaitEnabled("Confirm import (2)")
+            connection("online")
+            compose.onNodeWithText("Confirm import (2)").performClick()
+            awaitNotice("2 transactions imported.")
+            val rows = saved()
+            check(rows.map { it.input.notes }.sorted() == listOf("keep foreign row", "local row"))
+            val converted = rows.single { it.input.currency == foreign }
+            check(converted.fx.convertedMinor == Money.requireMinor("10", base) && converted.fx.rateDate == date)
+        } finally {
+            try { connection("clear") } finally { clearExchangeFixture(file, foreign, base, date) }
+        }
+    }
+
+    private fun clearExchangeFixture(file: String, foreign: String, base: String, date: String) {
+        LedgerRepository(context).use { repo ->
+            val imported = repo.load().filter { it.sourceFileName == file }
+            for (row in imported) repo.delete(row.id, row.revision)
+        }
+        LedgerDatabase(context).use { db ->
+            db.writableDatabase.delete("ledger_rates", "cache_key = ? AND source = ?",
+                arrayOf("$foreign|$base|$date", "Device test quote"))
+        }
+    }
+
+    private fun signInForDocumentImport() {
+        com.example.cpen321application.integration.FullStackBackend.assumeEnabled()
+        check(BuildConfig.API_BASE_URL.trimEnd('/') == "http://10.0.2.2:3000")
+        val storage = SessionStorage(context)
+        previousSession = storage.load()
+        val account = TestAccount()
+        val signedIn = AccountApi.register(account.name, account.password, account.password)
+        importSession = signedIn
+        storage.save(signedIn)
+        compose.activityRule.scenario.recreate()
+        awaitDashboard()
+    }
+
+    @After fun restoreImportSession() {
+        val session = importSession ?: return
+        val storage = SessionStorage(context)
+        previousSession?.let(storage::save) ?: storage.clear()
+        AccountApi.logout(session.token)
+    }
+
+    private fun previewCsv(file: String, rows: List<String>) {
+        publishCsv(file, "date,merchant,amount,currency,category,kind,notes\n" + rows.joinToString("\n"))
+        compose.onNodeWithText("Add a bill").performClick()
+        compose.onNodeWithText("Choose a file").performClick()
+        selectDocumentInPicker(file)
+        FullStackUi(compose).waitFor("Extract with OpenAI")
+        awaitEnabled("Extract with OpenAI")
+        compose.onNodeWithTag("ledger-import").performScrollToNode(hasText(file))
+        compose.onNodeWithText("Extract with OpenAI").assertIsEnabled().performClick()
+        FullStackUi(compose).waitFor("Confirm import (${rows.size})")
+    }
+
     private fun createTransaction(amount: String, kind: String) {
         openManualEntry()
         if (kind == "income") compose.onNodeWithText("Income", substring = false).performClick()
@@ -317,19 +419,6 @@ class LedgerUiTest {
         }, null, null)
     }
 
-    private fun selectDocumentInPicker(name: String) {
-        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        val title = UiSelector().resourceId("android:id/title")
-        device.findObject(UiSelector().description("Show roots")).click()
-        device.findObject(title.text("Downloads")).click()
-        val file = device.findObject(title.text(name))
-        if (!file.waitForExists(2_000)) {
-            device.findObject(UiSelector().description("Search")).click()
-            device.findObject(UiSelector().className("android.widget.EditText")).setText(name)
-            device.pressEnter()
-        }
-        file.click()
-    }
 
     private fun awaitEnabled(text: String) {
         compose.waitUntil(10_000) {
@@ -390,4 +479,26 @@ class LedgerUiTest {
     private fun awaitNotice(text: String) {
         compose.waitUntil(10_000) { compose.onAllNodesWithText(text, substring = false).fetchSemanticsNodes().isNotEmpty() }
     }
+}
+
+internal fun selectDocumentInPicker(name: String) {
+    val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+    val title = UiSelector().resourceId("android:id/title")
+    val file = device.findObject(title.text(name))
+    val roots = device.findObject(UiSelector().description("Show roots"))
+    check(roots.waitForExists(20_000)) { "Android document picker did not open" }
+    if (file.exists()) {
+        file.click()
+        return
+    }
+    val downloads = device.findObject(title.text("Downloads"))
+    roots.click()
+    check(downloads.waitForExists(20_000)) { "Downloads was not visible in the picker drawer" }
+    downloads.click()
+    if (!file.waitForExists(2_000)) {
+        device.findObject(UiSelector().description("Search")).click()
+        device.findObject(UiSelector().className("android.widget.EditText")).setText(name)
+        device.pressEnter()
+    }
+    file.click()
 }
