@@ -61,6 +61,25 @@ class GroupSplitStateTest {
         assertTrue(state.stale)
     }
 
+    @Test fun `reconnect replays out of order duplicates and preserves the selected session`() {
+        val state = GroupSplitState("group-1")
+        val selected = initial.copy(id = "split-2")
+        state.install(GroupSplitSnapshot("group-1", listOf(initial, selected)))
+        state.activeSplit = selected
+        state.disconnect()
+        val second = initial.copy(sequence = 2, version = 1)
+        val third = initial.copy(sequence = 3, version = 2)
+        state.buffer(third)
+        state.buffer(second)
+        state.buffer(third)
+        state.liveConnected = true
+        state.install(GroupSplitSnapshot("group-1", listOf(initial)))
+
+        assertTrue(state.drainEvents())
+        assertEquals(listOf(third, selected), state.snapshot!!.splitSessions)
+        assertEquals(selected, state.activeSplit)
+    }
+
     @Test fun `receipt validation expands quantities and edits revoke review`() {
         val form = GroupSplitForm()
         form.description = "Dinner"
