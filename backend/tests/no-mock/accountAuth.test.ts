@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { connectDatabase, migrateLegacyUsernames, mongoUserStore, SessionModel, UserModel } from '../../src/userStore';
 import { hashPassword } from '../../src/password';
+import { PASSWORD_MIN_LENGTH } from '../../src/validation';
 import { passwordConfirmationCases } from '../helpers/passwordConfirmation';
 import { required, requiredString } from '../helpers/required';
 import { registerAccount } from '../helpers/registration';
@@ -44,7 +45,7 @@ describe('Unmocked: POST /api/auth/register', () => {
   // Expected output: error naming the problem
   test.each([
     [{ ...account, username: 'bad name' }, 'username'],
-    [{ ...account, password: 'short' }, 'at least 8'],
+    [{ ...account, password: 'x'.repeat(PASSWORD_MIN_LENGTH - 1) }, 'at least 8'],
     [{ ...account, password: 'x'.repeat(129) }, 'at most 128'],
     [{ ...account, password: undefined }, 'password'],
     [{ ...account, username: '' }, 'name'],

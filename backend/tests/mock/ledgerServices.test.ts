@@ -1,7 +1,7 @@
 import express from 'express';
 import request from 'supertest';
 import { createLedgerRouter } from '../../src/ledger/router';
-import { FrankfurterFxProvider, OpenAiDocumentExtractor, LedgerServiceError, type DocumentExtractor, type FxProvider } from '../../src/ledger/providers';
+import { FrankfurterFxProvider, OpenAiDocumentExtractor, LedgerServiceError, RECOGNITION_TIMEOUT_MS, type DocumentExtractor, type FxProvider } from '../../src/ledger/providers';
 // Mocked components: the OpenAI and Frankfurter HTTP `fetch`, the document extractors and the FX provider.
 // Requests go through the real ledger router; no financial records are persisted by these interfaces.
 type Fetch = typeof fetch;
@@ -160,6 +160,17 @@ describe('Mocked: GET /api/ledger/exchange', () => {
 
 // Interface POST /api/ledger/imports/preview
 describe('Mocked: POST /api/ledger/imports/preview', () => {
+  test('applies the documented default recognition deadline to a preview', async () => {
+    const timeout = jest.spyOn(AbortSignal, 'timeout');
+    try {
+      const http = fetchReturning(envelope({ receipt: null, warnings: [], transactions: [{ ...input, warnings: [] }] }));
+      await preview(openAi(http)).expect(200);
+      expect(RECOGNITION_TIMEOUT_MS).toBe(150_000);
+      expect(timeout).toHaveBeenCalledWith(RECOGNITION_TIMEOUT_MS);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
   test.each([
     ['Chase', 'Transaction Date,Description,Type,Amount\n06/27/2025,Shop,Sale,-12.34'],
     ['Amex', 'Date,Description,Card Member,Account #,Amount\n06/27/2025,Shop,Example,1234,12.34'],
@@ -229,6 +240,7 @@ describe('Mocked: POST /api/ledger/imports/preview', () => {
     { payload: { ...jpeg, mimeType: 'image/webp', dataBase64: Buffer.from('RIFF1234WEBP').toString('base64') }, status: 200 },
     { payload: { ...jpeg, mimeType: 'image/webp', dataBase64: Buffer.from('RIFF1234ABCD').toString('base64') }, status: 415 },
     { payload: { ...jpeg, mimeType: 'image/webp' }, status: 415 },
+    { payload: { ...jpeg, mimeType: undefined }, status: 415 },
     { payload: [], status: 400 },
     { payload: { ...jpeg, dataBase64: 'A'.repeat(7 * 1024 * 1024) }, status: 413 },
   ])('validates the upload before recognition %#', async ({ payload, status }) => {
