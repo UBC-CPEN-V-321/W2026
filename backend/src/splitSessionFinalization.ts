@@ -2,12 +2,13 @@ import { Types } from 'mongoose';
 import { publishGroupChange } from './groupMembershipEvents';
 import { ExpenseModel, expenseJson } from './groupStore';
 import { MoneyInputError } from './money';
+import { publishSplitSessionUpdate, splitSessionJson } from './splitSessionEvents';
 import { proportionalShares } from './splitting';
 import {
-  currentOperation, findSessionByOperationKey, operationJson, publishSplitSessionUpdate,
-  sameOperationPayload, splitSessionJson, SplitOperationError,
+  operationJson,
+  sameOperationPayload, SplitOperationError,
 } from './splitSessionOperations';
-import { SplitSessionModel, type SplitSessionRecord } from './splitSessionStore';
+import { currentOperation, findSessionByOperationKey, SplitSessionModel, type SplitSessionRecord } from './splitSessionStore';
 
 function sharesFor(session: SplitSessionRecord) {
   const totals = new Map<string, number>();
@@ -25,31 +26,40 @@ function sharesFor(session: SplitSessionRecord) {
   return proportionalShares(items, extraCents).map(share => ({ ...share, userId: new Types.ObjectId(share.userId) }));
 }
 
-function samePostedExpense(expense: NonNullable<Awaited<ReturnType<typeof ExpenseModel.findOne>>>, session: SplitSessionRecord,
-  shares: ReturnType<typeof sharesFor>) {
-  const existingShares = expense.shares.map(share => `${share.userId.toString()}:${share.amountCents}`).sort();
-  const expectedShares = shares.map(share => `${share.userId.toString()}:${share.amountCents}`).sort();
-  return expense.groupId.toString() === session.groupId.toString() && expense.createdBy.toString() === session.createdBy.toString() &&
-    expense.description === session.description && expense.amountCents === session.amountCents && expense.currency === session.currency &&
-    expense.paidBy.toString() === session.paidBy.toString() && expense.splitMode === 'custom' &&
-    expense.splitSessionId?.toString() === session._id.toString() && JSON.stringify(existingShares) === JSON.stringify(expectedShares);
+type PostedExpense = Pick<NonNullable<Awaited<ReturnType<typeof ExpenseModel.findOne>>>,
+  'groupId' | 'createdBy' | 'description' | 'amountCents' | 'currency' | 'paidBy' | 'splitMode' | 'splitSessionId'> & {
+  shares: readonly { userId: Types.ObjectId; amountCents: number }[];
+};
+
+function postedExpenseDetails(expense: PostedExpense) {
+  return JSON.stringify({
+    groupId: expense.groupId, createdBy: expense.createdBy, description: expense.description,
+    amountCents: expense.amountCents, currency: expense.currency, paidBy: expense.paidBy,
+    splitMode: expense.splitMode, splitSessionId: expense.splitSessionId,
+    shares: expense.shares.map(share => `${share.userId.toString()}:${share.amountCents}`).sort(),
+  });
 }
 
 async function postSplitExpense(session: SplitSessionRecord) {
   const shares = sharesFor(session);
   const requestId = `split-session-${session._id.toHexString()}`;
+  const taxCents = session.taxCents ?? 0;
+  const tipCents = session.tipCents ?? 0;
+  const entry = {
+    groupId: session.groupId, description: session.description, amountCents: session.amountCents,
+    subtotalCents: session.amountCents - taxCents - tipCents, taxCents, tipCents,
+    currency: session.currency, paidBy: session.paidBy, createdBy: session.createdBy,
+    splitMode: 'custom' as const, shares, requestId, splitSessionId: session._id,
+  };
   try {
-    return await ExpenseModel.create({ groupId: session.groupId, description: session.description,
-      amountCents: session.amountCents, subtotalCents: session.amountCents - (session.taxCents ?? 0) - (session.tipCents ?? 0),
-      taxCents: session.taxCents ?? 0, tipCents: session.tipCents ?? 0, currency: session.currency, paidBy: session.paidBy,
-      createdBy: session.createdBy, splitMode: 'custom', shares, requestId, splitSessionId: session._id });
+    return await ExpenseModel.create(entry);
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error;
     const expense = await ExpenseModel.findOne().setOptions({ sanitizeFilter: true })
       .where('groupId').equals(new Types.ObjectId(session.groupId.toHexString()))
       .where('createdBy').equals(new Types.ObjectId(session.createdBy.toHexString()))
       .where('requestId').equals(requestId);
-    if (!expense || !samePostedExpense(expense, session, shares)) {
+    if (!expense || postedExpenseDetails(expense) !== postedExpenseDetails(entry)) {
       throw new SplitOperationError(409, 'A conflicting expense already uses this split session.');
     }
     return expense;
