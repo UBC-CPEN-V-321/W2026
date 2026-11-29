@@ -1,5 +1,5 @@
-import { MongoMemoryServer } from 'mongodb-memory-server';
 import * as stores from '../../src/userStore';
+import { testDatabase } from './isolatedMongo';
 
 const argv = process.argv;
 const env = process.env;
@@ -10,25 +10,22 @@ const exitCode = process.exitCode;
  * and restores the process arguments, environment and exit code afterwards.
  */
 export function useSeedCommand(): { uri: string } {
-  const database = { uri: '' };
-  let mongo: MongoMemoryServer | undefined;
+  const database = testDatabase('seed-command');
   beforeAll(async () => {
-    mongo = await MongoMemoryServer.create();
-    database.uri = mongo.getUri('seed-command');
-    await stores.connectDatabase(database.uri);
+    await database.connect();
     await stores.mongoUserStore.create({ username: 'owner', displayName: 'Owner' });
     await stores.mongoUserStore.create({ username: 'guest', displayName: 'Guest' });
     await stores.disconnectDatabase();
   }, 120000);
-  beforeEach(() => { process.env = { ...env, MONGODB_URI: database.uri }; });
+  beforeEach(() => { process.env = { ...env, MONGODB_URI: database.uri() }; });
   afterEach(() => {
     process.env = env;
     process.argv = argv;
     process.exitCode = exitCode;
     jest.restoreAllMocks();
   });
-  afterAll(async () => { await stores.disconnectDatabase(); await mongo?.stop(); });
-  return database;
+  afterAll(database.disconnect);
+  return { get uri() { return database.uri(); } };
 }
 
 /** Runs the seed:expense-group entry point with [args] and returns the first line it prints. */
