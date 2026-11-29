@@ -12,11 +12,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneOffset
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TransactionEditor(model: LedgerViewModel) {
     val draft = model.draft
@@ -70,7 +66,9 @@ internal fun TransactionEditor(model: LedgerViewModel) {
             }
         }
     }
-    if (dateDialog) TransactionDateDialog(model, onDismiss = { dateDialog = false })
+    if (dateDialog) TransactionDateDialog(
+        date = draft.date, onSelect = { model.updateDraft(draft.copy(date = it)) }, onDismiss = { dateDialog = false },
+    )
 }
 
 @Composable
@@ -79,39 +77,15 @@ private fun LedgerTextField(
     options: LedgerTextOptions = LedgerTextOptions(),
 ) {
     OutlinedTextField(value = value, onValueChange = onChange, label = { Text(t(label)) }, enabled = enabled,
-        isError = error != null, supportingText = (error ?: options.helper)?.let { { Text(t(it)) } },
+        isError = error != null, supportingText = error?.let { { Text(t(it)) } },
         singleLine = !options.multiline, minLines = if (options.multiline) 3 else 1, maxLines = if (options.multiline) 6 else 1,
         keyboardOptions = KeyboardOptions(keyboardType = options.keyboardType, capitalization = if (options.keyboardType == KeyboardType.Text) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
             imeAction = if (options.multiline) ImeAction.Default else ImeAction.Next), modifier = Modifier.fillMaxWidth())
 }
 
 private data class LedgerTextOptions(
-    val keyboardType: KeyboardType = KeyboardType.Text, val helper: String? = null, val multiline: Boolean = false,
+    val keyboardType: KeyboardType = KeyboardType.Text, val multiline: Boolean = false,
 )
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TransactionDateDialog(model: LedgerViewModel, onDismiss: () -> Unit) {
-    val draft = model.draft
-    val today = LocalDate.now(ZoneOffset.UTC)
-    val initial = draft.date.takeIf { validLedgerDate(it, today) }?.let(LocalDate::parse)
-        ?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
-    val state = rememberDatePickerState(initialSelectedDateMillis = initial,
-        yearRange = 1999..today.year,
-        selectableDates = object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long): Boolean {
-                val date = Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate()
-                return validLedgerDate(date.toString(), today)
-            }
-        })
-    DatePickerDialog(onDismissRequest = { onDismiss() },
-        confirmButton = { BarButton(enabled = state.selectedDateMillis != null, onClick = {
-            state.selectedDateMillis?.let { millis -> model.updateDraft(draft.copy(date = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString())) }
-            onDismiss()
-        }) { Text(t("Use date")) } },
-        dismissButton = { BarButton(onClick = { onDismiss() }) { Text(t("Cancel")) } },
-    ) { DatePicker(state = state) }
-}
 
 @Composable
 private fun CurrencySnapshot(record: LedgerRecord) {

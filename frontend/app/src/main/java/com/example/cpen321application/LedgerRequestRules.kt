@@ -42,10 +42,3 @@ internal object LedgerRequestRules {
         .joinToString("") { "%02x".format(it) }
 
 }
-
-/** Strict ISO dates; business callers choose their upper and optional lower bounds. */
-internal fun validLedgerDate(value: String, through: LocalDate, from: LocalDate = LocalDate.of(1999, 1, 4)): Boolean {
-    if (!Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}").matches(value)) return false
-    val date = try { LocalDate.parse(value) } catch (_: java.time.DateTimeException) { return false }
-    return date >= maxOf(from, LocalDate.of(1999, 1, 4)) && date <= through
-}

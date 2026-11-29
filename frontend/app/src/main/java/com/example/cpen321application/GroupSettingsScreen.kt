@@ -49,30 +49,11 @@ internal fun GroupSettingsScreen(summary: GroupExpenseSummary, selfId: String, b
         Text(if (isOwner) t("Delete group") else t("Leave group"), color = MaterialTheme.colorScheme.error)
     }
 
-    if (removing != null) AlertDialog(
-        onDismissRequest = { if (!busy) removingId = null },
-        title = { Text(tf("Remove %1\$s?", removing.displayName)) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(t("They will lose access to this group. Saved expenses and items already claimed will be kept."))
-            error?.let { Text(t(it), color = MaterialTheme.colorScheme.error) }
-        } },
-        confirmButton = { BarButton(onClick = { actions.onRemoveMember(removing.id) }, enabled = !busy) {
-            Text(if (busy) t("Removing…") else t("Remove member"), color = MaterialTheme.colorScheme.error)
-        } },
-        dismissButton = { BarButton(onClick = { removingId = null }, enabled = !busy) { Text(t("Cancel")) } },
+    if (removing != null) GroupMembershipConfirmation(
+        title = tf("Remove %1\$s?", removing.displayName),
+        message = t("They will lose access to this group. Saved expenses and items already claimed will be kept."),
+        confirmLabel = if (busy) t("Removing…") else t("Remove member"), busy = busy, error = error,
+        onConfirm = { actions.onRemoveMember(removing.id) }, onDismiss = { removingId = null },
     )
-    if (leaving) AlertDialog(
-        onDismissRequest = { if (!busy) leaving = false },
-        title = { Text(if (isOwner) t("Delete group?") else tf("Leave %1\$s?", summary.group.name)) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (isOwner) t("You are the owner. This deletes the group for all members and disables its invitation links. This cannot be undone.")
-                else t("You will no longer see this group or access its expenses. Saved expenses and items already claimed will be kept."))
-            error?.let { Text(t(it), color = MaterialTheme.colorScheme.error) }
-        } },
-        confirmButton = { BarButton(onClick = actions.onLeave, enabled = !busy) {
-            Text(if (busy) t(if (isOwner) "Deleting…" else "Leaving…") else if (isOwner) t("Delete group") else t("Confirm leave"),
-                color = MaterialTheme.colorScheme.error)
-        } },
-        dismissButton = { BarButton(onClick = { leaving = false }, enabled = !busy) { Text(t("Cancel")) } },
-    )
+    if (leaving) LeaveGroupConfirmation(summary.group.name, isOwner, busy, error, actions.onLeave) { leaving = false }
 }
