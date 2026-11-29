@@ -42,8 +42,8 @@ export function subscribe(client: Socket, requestedGroup: unknown = harness.grou
 
 /** Connects a socket for the account and subscribes it to the group; the subscription must succeed. */
 export async function subscribed(account: TestAccount, group: string = harness.groupId): Promise<Socket> {
-  const connection = await connect(account.token);
-  const acknowledgement = await subscribe(connection, group);
+  const connection = connect(account.token);
+  const acknowledgement = await subscribe(await connection, group);
   expect(acknowledgement).toEqual({ ok: true, groupId: group });
   return connection;
 }
