@@ -264,6 +264,28 @@ describe('Mocked: POST /api/split-sessions/:sessionId/finalize', () => {
       }
     });
 
+  // A competing writer completes the finalization but its operation cannot be replayed for this request.
+  test.each([
+    { name: 'a different request version', update: { $set: { 'operations.$.payload.version': 2 } } },
+    { name: 'a missing expense reference', update: { $unset: { 'operations.$.expenseId': '' } } },
+  ])('rejects a concurrent finalization with $name', async ({ update }) => {
+    const id = await startedSession();
+    await claim(id).expect(200);
+    const lock = SplitSessionModel.findOneAndUpdate();
+    jest.spyOn(lock, 'exec').mockImplementationOnce(async () => {
+      await finalize(id).expect(200);
+      const result = await SplitSessionModel.updateOne({ _id: id, 'operations.operationKey': 'mock-final-000000001' }, update);
+      expect(result.modifiedCount).toBe(1);
+      return null;
+    });
+    jest.spyOn(SplitSessionModel, 'findOneAndUpdate').mockReturnValueOnce(lock);
+    const response = await finalize(id).expect(409);
+    expect(response.body.error).toBe('The split session changed. Refresh before finalizing.');
+    expect(response.body).not.toHaveProperty('expense');
+    expect(response.body).not.toHaveProperty('operation');
+    expect(await ExpenseModel.countDocuments({ splitSessionId: id })).toBe(1);
+  });
+
   // Input: an interrupted finalization retried with a different key, then a write that misses the pending session.
   // Expected status code: 409 for a competing action and 503 for a missed completion.
   // Expected behavior: retain the existing intent, so another retry can recover the posted expense.

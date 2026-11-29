@@ -2,7 +2,7 @@ import { required, requiredString } from '../helpers/required';
 import request from 'supertest';
 import { useIsolatedMongo } from '../helpers/isolatedMongo';
 import { createApp } from '../../src/app';
-import { MAX_REASSIGNMENT_MUTATIONS, publishSplitSessionUpdate, splitSessionEvents, type SplitSessionUpdate } from '../../src/splitSessions';
+import { MAX_REASSIGNMENT_MUTATIONS, publishSplitSessionUpdate, splitSessionEvents, splitSessionJson, type SplitSessionUpdate } from '../../src/splitSessions';
 import { GroupModel, ExpenseModel } from '../../src/groupStore';
 import { SplitSessionModel, type SplitSessionRecord } from '../../src/splitSessionStore';
 import { mongoSessionStore, mongoUserStore, SessionModel, UserModel } from '../../src/userStore';
@@ -105,6 +105,9 @@ describe('Unmocked: POST /api/groups/:groupId/split-sessions', () => {
     publishSplitSessionUpdate(session, 'claim');
     publishSplitSessionUpdate({ ...session, events: [] }, 'created');
     expect(updates[0]?.event).toMatchObject({ actorId: memberId, operationKey: 'claim-op-burger-1-00001' });
+    const publicSession = splitSessionJson(session);
+    expect(publicSession).toMatchObject({ id, version: 1, units: [{ ownerId: memberId }, { ownerId: null }] });
+    expect(updates[0]?.session).toEqual(publicSession);
     expect(updates[1]?.event.actorId).toBe(ownerId);
     expect(updates[1]?.event).not.toHaveProperty('operationKey');
   });
@@ -282,6 +285,13 @@ describe('Unmocked: GET /api/groups/:groupId/snapshot', () => {
 
 // Interface POST /api/split-sessions/:sessionId/claims
 describe('Unmocked: POST /api/split-sessions/:sessionId/claims', () => {
+
+  test('rejects a missing claim body without recording a mutation', async () => {
+    const id = await createdSession();
+    await request(app).post(`/api/split-sessions/${id}/claims`).set('Authorization', memberAuth)
+      .expect(400, { error: 'Refresh the split session to load its current version.' });
+    await expectUnchanged(id);
+  });
 
   // Input: an unknown item, an unowned release, a duplicate claim and a key reused in another session.
   // Expected status code: 404 for the unknown item and 409 for state conflicts.

@@ -75,9 +75,19 @@ describe('Unmocked: PATCH /api/users/me', () => {
     const first = await registerAccount(db.app, account);
     const auth = `Bearer ${first.body.token}`;
     expect((await patch(auth, { email: 'contact@example.com', currentPassword: account.password })).status).toBe(200);
+    expect(await mongoUserStore.findByEmail('contact@example.com')).toMatchObject({ id: first.body.user.id });
     expect((await patch(auth, { email: '', currentPassword: account.password })).status).toBe(200);
+    expect(await mongoUserStore.findByEmail('contact@example.com')).toBeNull();
     expect((await mongoUserStore.findById(requiredString(first.body.user.id)))?.email).toBeUndefined();
     expect((await patch(auth, { displayName: 'Updated' })).status).toBe(200);
+  });
+
+  test('rejects a missing settings body and preserves the authenticated profile', async () => {
+    const first = await registerAccount(db.app, account);
+    const auth = `Bearer ${first.body.token}`;
+    await request(db.app).patch('/api/users/me').set('Authorization', auth)
+      .expect(400, { error: 'Provide valid account settings.' });
+    await request(db.app).get('/api/users/me').set('Authorization', auth).expect(200, { user: first.body.user });
   });
 
   // Input: email already used by another account, with the current password

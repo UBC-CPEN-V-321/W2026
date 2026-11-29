@@ -4,6 +4,7 @@
 
 | Date | Description |
 | --- | --- |
+| 11/28/2026 | Verified 100% combined Jest coverage after adding tests for omitted request fields, concurrent split finalization and the default recognition timeout. |
 | 11/28/2026 | Updated backend test locations after the group expense, group management and entry-sharing tests were split into one file per interface. |
 | 11/28/2026 | Updated the CSV import test, which now signs in and uses OpenAI recognition instead of the on-device CSV preview. |
 | 11/27/2026 | Added backend NFR tests for NFR-1 Access Control and Privacy and NFR-2 Real-Time Responsiveness, with how each was verified and the execution log. |
@@ -32,11 +33,11 @@ The table links to the mocked and unmocked HTTP and Socket.IO tests. Authenticat
 
 | Interfaces | Describe group without mocks | Describe group with mocks | Components mocked |
 | --- | --- | --- | --- |
-| `POST /api/auth/register` | [accountAuth.test.ts:12](../backend/tests/no-mock/accountAuth.test.ts#L12) | [accountAuth.test.ts:25](../backend/tests/mock/accountAuth.test.ts#L25) | MongoDB user and session stores (in-memory replacements whose methods fail or race) |
+| `POST /api/auth/register` | [accountAuth.test.ts:13](../backend/tests/no-mock/accountAuth.test.ts#L13) | [accountAuth.test.ts:26](../backend/tests/mock/accountAuth.test.ts#L26) | MongoDB user and session stores (in-memory replacements whose methods fail or race) |
 | `POST /api/auth/login` | [accountSessions.test.ts:10](../backend/tests/no-mock/accountSessions.test.ts#L10) | [accountAuth.test.ts:185](../backend/tests/mock/accountAuth.test.ts#L185) | MongoDB user and session stores (in-memory replacements whose methods fail or race) |
 | `GET /api/users/me` | [accountSessions.test.ts:85](../backend/tests/no-mock/accountSessions.test.ts#L85) | [accountAuth.test.ts:285](../backend/tests/mock/accountAuth.test.ts#L285) | MongoDB user and session stores (in-memory replacements whose methods fail or race) |
 | `POST /api/auth/logout` | [accountSessions.test.ts:126](../backend/tests/no-mock/accountSessions.test.ts#L126) | [accountAuth.test.ts:247](../backend/tests/mock/accountAuth.test.ts#L247) | MongoDB user and session stores (in-memory replacements whose methods fail or race) |
-| `PATCH /api/users/me` | [accountSettings.test.ts:12](../backend/tests/no-mock/accountSettings.test.ts#L12) | [accountSettings.test.ts:8](../backend/tests/mock/accountSettings.test.ts#L8) · [accountCredentials.test.ts:11](../backend/tests/mock/accountCredentials.test.ts#L11) | MongoDB user and session stores (in-memory replacements whose methods fail or race); Google ID-token verifier |
+| `PATCH /api/users/me` | [accountSettings.test.ts:16](../backend/tests/no-mock/accountSettings.test.ts#L16) | [accountSettings.test.ts:8](../backend/tests/mock/accountSettings.test.ts#L8) · [accountCredentials.test.ts:11](../backend/tests/mock/accountCredentials.test.ts#L11) | MongoDB user and session stores (in-memory replacements whose methods fail or race); Google ID-token verifier |
 | `POST /api/groups/:groupId/shared-entries` | [entrySharing.test.ts:18](../backend/tests/no-mock/entrySharing.test.ts#L18) | [entrySharing.test.ts:19](../backend/tests/mock/entrySharing.test.ts#L19) | Mongoose `ExpenseModel` and `GroupModel` via `jest.spyOn`: rejected reads/writes, duplicate-key race |
 | `GET /api/groups/:groupId/expenses/:expenseId/personal-entry` | [personalEntry.test.ts:21](../backend/tests/no-mock/personalEntry.test.ts#L21) | [entrySharing.test.ts:73](../backend/tests/mock/entrySharing.test.ts#L73) | Mongoose `ExpenseModel` and `GroupModel` via `jest.spyOn`: rejected reads/writes, duplicate-key race |
 | `POST /api/groups/:groupId/expenses/:expenseId/personal-entry/imported` | [personalEntryImport.test.ts:23](../backend/tests/no-mock/personalEntryImport.test.ts#L23) | [entrySharing.test.ts:98](../backend/tests/mock/entrySharing.test.ts#L98) | Mongoose `ExpenseModel` and `GroupModel` via `jest.spyOn`: rejected reads/writes, duplicate-key race |
@@ -66,7 +67,7 @@ The table links to the mocked and unmocked HTTP and Socket.IO tests. Authenticat
 | `DELETE /api/ledger-saves/:slot` | [ledgerSaveRevisions.test.ts:67](../backend/tests/no-mock/ledgerSaveRevisions.test.ts#L67) | [ledgerSaves.test.ts:370](../backend/tests/mock/ledgerSaves.test.ts#L370) | Ledger save store and user/session stores (in-memory; `list`/`find`/`put`/`rename`/`delete` fail) |
 | `GET /api/ledger/meta` | [ledgerServices.test.ts:30](../backend/tests/no-mock/ledgerServices.test.ts#L30) | [ledgerServices.test.ts:45](../backend/tests/mock/ledgerServices.test.ts#L45) | Document extractor and FX provider; `OPENAI_API_KEY` placeholders |
 | `GET /api/ledger/exchange` | [ledgerServices.test.ts:46](../backend/tests/no-mock/ledgerServices.test.ts#L46) | [ledgerServices.test.ts:68](../backend/tests/mock/ledgerServices.test.ts#L68) | Frankfurter HTTP `fetch` (real FX provider) and the FX provider `quote` |
-| `POST /api/ledger/imports/preview` | [ledgerServices.test.ts:70](../backend/tests/no-mock/ledgerServices.test.ts#L70) | [ledgerServices.test.ts:166](../backend/tests/mock/ledgerServices.test.ts#L166) | OpenAI HTTP `fetch` (real recognition adapter) and the document extractor `extract` |
+| `POST /api/ledger/imports/preview` | [ledgerServices.test.ts:66](../backend/tests/no-mock/ledgerServices.test.ts#L66) | [ledgerServices.test.ts:162](../backend/tests/mock/ledgerServices.test.ts#L162) | OpenAI HTTP `fetch` (real recognition adapter) and the document extractor `extract` |
 | `POST /api/ledger/imports/statement-preview` | [ledgerServices.test.ts:115](../backend/tests/no-mock/ledgerServices.test.ts#L115) | [ledgerServices.test.ts:457](../backend/tests/mock/ledgerServices.test.ts#L457) | Local statement extractor and AI extractor `extract` (spy that must not be called) |
 | `Socket.IO /dutch connection` | [splitSessionLive.test.ts:43](../backend/tests/no-mock/splitSessionLive.test.ts#L43) | [splitSessionLive.test.ts:39](../backend/tests/mock/splitSessionLive.test.ts#L39) | Session store `find` and the live publisher's `GroupModel.findOne` reject |
 | `Socket.IO /dutch unsubscribe` | [splitSessionLive.test.ts:115](../backend/tests/no-mock/splitSessionLive.test.ts#L115) | — | Real socket room membership |
@@ -76,8 +77,8 @@ The table links to the mocked and unmocked HTTP and Socket.IO tests. Authenticat
 | `Socket.IO /dutch onGroupMembershipChanged` | [splitSessionLive.test.ts:334](../backend/tests/no-mock/splitSessionLive.test.ts#L334) | [splitSessionLive.test.ts:199](../backend/tests/mock/splitSessionLive.test.ts#L199) | Session store `find` and the live publisher's `GroupModel.findOne` reject |
 | `POST /api/groups/:groupId/split-sessions` | [splitSessions.test.ts:98](../backend/tests/no-mock/splitSessions.test.ts#L98) | [splitSessions.test.ts:52](../backend/tests/mock/splitSessions.test.ts#L52) | Mongoose models (`SplitSessionModel`, `ExpenseModel`, `GroupModel`) and session/user store spies: rejected reads/writes, lookup counts |
 | `GET /api/groups/:groupId/snapshot` | [splitSessions.test.ts:226](../backend/tests/no-mock/splitSessions.test.ts#L226) | [splitSessions.test.ts:95](../backend/tests/mock/splitSessions.test.ts#L95) | Mongoose models (`SplitSessionModel`, `ExpenseModel`, `GroupModel`) and session/user store spies: rejected reads/writes, lookup counts |
-| `POST /api/split-sessions/:sessionId/claims` | [splitSessions.test.ts:288](../backend/tests/no-mock/splitSessions.test.ts#L288) | [splitSessions.test.ts:140](../backend/tests/mock/splitSessions.test.ts#L140) | Mongoose models (`SplitSessionModel`, `ExpenseModel`, `GroupModel`) and session/user store spies: rejected reads/writes, lookup counts |
-| `POST /api/split-sessions/:sessionId/finalize` | [splitSessions.test.ts:437](../backend/tests/no-mock/splitSessions.test.ts#L437) | [splitSessions.test.ts:214](../backend/tests/mock/splitSessions.test.ts#L214) | Mongoose models (`SplitSessionModel`, `ExpenseModel`, `GroupModel`) and session/user store spies: rejected reads/writes, lookup counts |
+| `POST /api/split-sessions/:sessionId/claims` | [splitSessions.test.ts:287](../backend/tests/no-mock/splitSessions.test.ts#L287) | [splitSessions.test.ts:157](../backend/tests/mock/splitSessions.test.ts#L157) | Mongoose models (`SplitSessionModel`, `ExpenseModel`, `GroupModel`) and session/user store spies: rejected reads/writes, lookup counts |
+| `POST /api/split-sessions/:sessionId/finalize` | [splitSessions.test.ts:443](../backend/tests/no-mock/splitSessions.test.ts#L443) | [splitSessions.test.ts:231](../backend/tests/mock/splitSessions.test.ts#L231) | Mongoose models (`SplitSessionModel`, `ExpenseModel`, `GroupModel`) and session/user store spies: rejected reads/writes, lookup counts |
 | `GET /api/operations/:operationKey` | [splitSessions.test.ts:663](../backend/tests/no-mock/splitSessions.test.ts#L663) | [splitSessions.test.ts:332](../backend/tests/mock/splitSessions.test.ts#L332) | Mongoose models (`SplitSessionModel`, `ExpenseModel`, `GroupModel`) and session/user store spies: rejected reads/writes, lookup counts |
 
 Unknown routes are covered by `Unmocked: GET /does-not-exist` in [health.test.ts](../backend/tests/no-mock/health.test.ts#L20) and `Mocked: GET /does-not-exist` in [publicEndpoints.test.ts](../backend/tests/mock/publicEndpoints.test.ts#L56) (404 fallback).
@@ -198,17 +199,17 @@ Both suites are in [backend/tests/nfr/](../backend/tests/nfr/) and run with `scr
 
 ## Jest Coverage
 
-On November 20, 2026, the combined Jest run passed **27 suites and 717 tests** across all 33 TypeScript files in `backend/src`. It covered **2,357/2,357 statements, 1,775/1,775 branches, 332/332 functions and 1,824/1,824 lines**. Jest maps coverage to TypeScript source and imports compiler helpers from `tslib`. The combined command enforces 100% on each metric.
+On November 28, 2026, the combined Jest run passed **38 suites and 723 tests** across all 54 TypeScript files in `backend/src`. It covered **2,323/2,323 statements, 1,558/1,558 branches, 377/377 functions and 1,854/1,854 lines**. Jest maps coverage to TypeScript source and imports compiler helpers from `tslib`. The combined command enforces 100% on each metric.
 
 | Local run | Passed suites / tests | Statements | Branches | Functions | Lines |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Without mocks | 13 / 359 | 74.41% | 69.74% | 82.53% | 79.33% |
-| With mocks | 14 / 358 | 85.65% | 76.45% | 89.15% | 90.29% |
-| **Combined** | **27 / 717** | **100%** | **100%** | **100%** | **100%** |
+| Without mocks | 18 / 365 | 82.43% | 76.95% | 88.06% | 86.56% |
+| With mocks | 20 / 358 | 86.18% | 75.22% | 86.73% | 90.18% |
+| **Combined** | **38 / 723** | **100%** | **100%** | **100%** | **100%** |
 
-The combined command runs `tests/mock/` and `tests/no-mock/` together. Alongside HTTP and Socket.IO scenarios, it includes server startup and shutdown, the seed command, and three tests that call the exported monetary calculation interfaces directly. The combined run selects only these two directories. The full backend run, including unit tests, passed all 857 tests in 35 suites. [Server startup](../backend/tests/mock/serverCommand.test.ts) · [Server shutdown](../backend/tests/mock/serverShutdown.test.ts) · [Seed command](../backend/tests/mock/seedExpenseGroup.test.ts) · [Calculation tests](../backend/tests/no-mock/ledgerCalculationContracts.test.ts).
+The combined command runs `tests/mock/` and `tests/no-mock/` together. Alongside HTTP and Socket.IO scenarios, it includes server startup and shutdown, the seed command, and three tests that call the exported monetary calculation interfaces directly. The combined run selects only these two directories. The full backend run, including unit and NFR tests, passed all 864 tests in 49 suites. [Server startup](../backend/tests/mock/serverCommand.test.ts) · [Server shutdown](../backend/tests/mock/serverShutdown.test.ts) · [Seed command](../backend/tests/mock/seedExpenseGroup.test.ts) · [Calculation tests](../backend/tests/no-mock/ledgerCalculationContracts.test.ts).
 
-The screenshots show the Istanbul HTML reports generated locally on Windows with Node 22.23.3, npm 12.0.1 and MongoDB 8.2.6. Each group shows the overall report and the file tables for all three source directories. [Console results and commands](res/testing/coverage-2026-11-20/results.txt).
+The screenshots below show the November 20, 2026 Istanbul reports. That run covered 33 TypeScript files. [November 20 console results and commands](res/testing/coverage-2026-11-20/results.txt).
 
 The previous GitHub Actions evidence for commit `43b5d0a` is archived separately. [Historical CI run](https://github.com/WYJ529/Ledger/actions/runs/44837686701) · [Artifact provenance](res/testing/coverage-43b5d0a/provenance.txt).
 

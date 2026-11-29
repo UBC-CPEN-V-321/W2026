@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { createApp } from '../../src/app';
+import { MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES } from '../../src/ledger/router';
 import { useIsolatedMongo } from '../helpers/isolatedMongo';
 import { SessionModel, UserModel } from '../../src/userStore';
 import { registerAccount } from '../helpers/registration';
@@ -33,6 +34,7 @@ describe('Unmocked: GET /api/ledger/meta', () => {
     expect(meta.body.localStatementImportAvailable).toBe(false);
     expect(meta.body.maxDocumentBytes).toBe(20 * 1024 * 1024);
     expect(meta.body.maxImageBytes).toBe(5 * 1024 * 1024);
+    expect(meta.body).toMatchObject({ maxDocumentBytes: MAX_DOCUMENT_BYTES, maxImageBytes: MAX_IMAGE_BYTES });
   });
 });
 
