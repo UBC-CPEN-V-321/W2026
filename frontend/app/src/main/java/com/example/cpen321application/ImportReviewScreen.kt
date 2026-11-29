@@ -10,12 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @Composable
 internal fun ImportReviewScreen(model: LedgerViewModel, session: Session? = null) {
@@ -29,10 +25,10 @@ internal fun ImportReviewScreen(model: LedgerViewModel, session: Session? = null
     var startOver by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize().testTag("ledger-import"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         model.notice?.let { notice -> item { LedgerNotice(notice, model::dismissMessage) } }
-        if (model.importRows.isNotEmpty()) item {
-            Text(t("Review"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        }
-        if (model.importRows.isEmpty()) {
+        val hasRows = model.importRows.isNotEmpty()
+        if (hasRows) {
+            item { Text(t("Review"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) }
+        } else {
             item { BillTargetChips(model, groups) }
             item {
                 ImportSourceCard(model, chooseFile = {
@@ -50,7 +46,7 @@ internal fun ImportReviewScreen(model: LedgerViewModel, session: Session? = null
                 }
             }
         }
-        if (model.importRows.isNotEmpty()) {
+        if (hasRows) {
             item { ExtractedRowsHeader(model) }
             itemsIndexed(model.importReviews, key = { _, review -> review.row.rowId }) { index, review ->
                 ImportRowCard(index, review, model)
@@ -58,34 +54,6 @@ internal fun ImportReviewScreen(model: LedgerViewModel, session: Session? = null
         }
     }
     if (startOver) DiscardReviewDialog(onKeep = { startOver = false }, onDiscard = { startOver = false; model.imports.removeDocument() })
-}
-
-// The groups a bill can go to. Without this list it can still go to the group it was opened from.
-@Composable
-private fun rememberBillGroups(session: Session?): List<ExpenseGroup> {
-    var groups by remember { mutableStateOf(emptyList<ExpenseGroup>()) }
-    LaunchedEffect(session?.token) {
-        session?.token?.let { token ->
-            handleRequestFailures({}) { groups = withContext(Dispatchers.IO) { GroupExpenseApi.groups(token) } }
-        }
-    }
-    return groups
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun BillTargetChips(model: LedgerViewModel, groups: List<ExpenseGroup>) {
-    val chosen = model.bills.target
-    val choices = if (chosen == null || groups.any { it.id == chosen.id }) groups else groups + chosen
-    if (choices.isEmpty()) return
-    Text(t("Who is this bill for?"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(8.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = chosen == null, enabled = !model.busy, onClick = { model.bills.choose(null) }, label = { Text(t("Just me")) })
-        choices.forEach { group ->
-            FilterChip(selected = chosen?.id == group.id, enabled = !model.busy, onClick = { model.bills.choose(group) }, label = { Text(group.name) })
-        }
-    }
 }
 
 @Composable
@@ -106,64 +74,6 @@ private fun DiscardReviewDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
         confirmButton = { BarButton(onClick = onDiscard) { Text(t("Discard review")) } },
         dismissButton = { BarButton(onClick = onKeep) { Text(t("Keep reviewing")) } },
     )
-}
-
-@Composable
-private fun ImportRowCard(index: Int, review: LedgerRowReview, model: LedgerViewModel) {
-    val row = review.row
-    val input = row.input
-    Panel(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = row.selected, enabled = !model.busy, onCheckedChange = { model.imports.selectImportRow(row.rowId, it) },
-                    modifier = Modifier.semantics { contentDescription = tf("Include transaction %1\$d, %2\$s", index + 1, input.merchant) })
-                Column(Modifier.weight(1f)) {
-                    Text("${index + 1}. ${input.merchant.ifBlank { t("No merchant") }}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(if (row.selected) t("Selected for import") else t("Skipped"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                BarButton(enabled = !model.busy, onClick = { model.imports.editImportRow(row.rowId) }) { Text(t("Edit")) }
-            }
-            Text("${input.currency} ${input.amount.ifBlank { "—" }} · ${if (input.kind == "income") t("Income") else t("Expense")}",
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("${input.date.ifBlank { t("Missing date") }} · ${t(input.category)}", style = MaterialTheme.typography.bodyMedium)
-            if (input.notes.isNotBlank()) Text(input.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (review.errors.isNotEmpty()) {
-                Surface(color = MaterialTheme.colorScheme.errorContainer, shape = PanelShape, border = inkBorder()) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(t("Needs correction"), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
-                        review.errors.values.forEach { message -> Text("• ${t(message)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer) }
-                    }
-                }
-            }
-            row.warnings.distinct().forEach { warning ->
-                Text(tf("Review: %1\$s", t(warning)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (review.duplicates.isNotEmpty()) {
-                Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = PanelShape, border = inkBorder()) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(if (review.duplicates.size == 1) t("Possible duplicate") else t("Possible duplicates"), style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer)
-                        review.duplicates.forEach { duplicate ->
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("${duplicate.merchant} · ${duplicate.currency} ${duplicate.amount}", style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer)
-                                Text("${duplicate.date} · ${if (duplicate.withinImport) t("In this import") else t("Already in your ledger")}\n${t(duplicate.reason)}",
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                            }
-                        }
-                        Text(t("Uncheck the row to skip it, or acknowledge below if this is a separate transaction."), style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = row.acknowledgeDuplicate, enabled = !model.busy && row.selected,
-                                onCheckedChange = { model.imports.acknowledgeDuplicate(row.rowId, it) },
-                                modifier = Modifier.semantics { contentDescription = tf("Keep transaction %1\$d despite possible duplicates", index + 1) })
-                            Text(t("Keep this transaction anyway"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable

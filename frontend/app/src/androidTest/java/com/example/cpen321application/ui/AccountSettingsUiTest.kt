@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -14,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import com.example.cpen321application.ui.theme.CPEN321ApplicationTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -78,6 +80,52 @@ class AccountSettingsUiTest {
         compose.onNodeWithText("Discard changes?").assertIsDisplayed()
         compose.onNodeWithText("Discard").performClick()
         compose.onNodeWithText("settings@example.com").assertIsDisplayed()
+    }
+
+    @Test fun restoringSettingsKeepsProfileEditsAndDropsPasswords() {
+        var showSettings by mutableStateOf(true)
+        setTestContent {
+            val savedState = rememberSaveableStateHolder()
+            if (showSettings) savedState.SaveableStateProvider("settings") {
+                Column(Modifier.verticalScroll(rememberScrollState())) { AccountSettingsScreen(session, {}, {}, {}) }
+            }
+        }
+        compose.onNodeWithTag("account-email").performTextReplacement("edited@example.com")
+        compose.onNodeWithText("Change password").performScrollTo().performClick()
+        for (field in listOf("New password", "Confirm new password", "Current password")) {
+            compose.onNodeWithTag(field).performTextReplacement("temporary-password")
+        }
+        compose.runOnIdle { showSettings = false }
+        compose.onNodeWithTag("account-email").assertDoesNotExist()
+        compose.runOnIdle { showSettings = true }
+        compose.onNodeWithText("edited@example.com").assertExists()
+        for (field in listOf("New password", "Confirm new password", "Current password")) {
+            compose.onNodeWithTag(field).assert(SemanticsMatcher.expectValue(
+                androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
+        }
+    }
+
+    @Test fun settingsPayloadMatchesTheSelectedIdentityCheck() = runBlocking {
+        val account = session.account
+        val profile = SettingsProfile(" New   Name ", " SETTINGS@EXAMPLE.COM ", " 1234567 ")
+        val basic = AccountSettingsChange(account, profile, null, "unused").payload { error("Unexpected Google prompt") }
+        assertEquals(setOf("displayName", "phoneNumber"), basic.keys().asSequence().toSet())
+        assertEquals("New Name", basic.getString("displayName"))
+        assertEquals("1234567", basic.getString("phoneNumber"))
+
+        val clearEmail = AccountSettingsChange(account, profile.copy(email = ""), null, "old-password")
+        val cleared = clearEmail.payload { error("Unexpected Google prompt") }
+        assertFalse(clearEmail.errors.hasErrors)
+        assertEquals("", cleared.getString("email"))
+        assertEquals("old-password", cleared.getString("currentPassword"))
+
+        val google = account.copy(signInMethods = listOf("google"))
+        val addPassword = AccountSettingsChange(google, profile, PasswordDraft("new-password", "new-password"), "unused")
+        val credentials = addPassword.payload { "fresh-google-token" }
+        assertFalse(addPassword.errors.hasErrors)
+        assertEquals(setOf("displayName", "phoneNumber", "newPassword", "googleIdToken"), credentials.keys().asSequence().toSet())
+        assertEquals("new-password", credentials.getString("newPassword"))
+        assertEquals("fresh-google-token", credentials.getString("googleIdToken"))
     }
 
     @Test fun notificationMasterPreservesIndividualChoicesAcrossNavigation() {

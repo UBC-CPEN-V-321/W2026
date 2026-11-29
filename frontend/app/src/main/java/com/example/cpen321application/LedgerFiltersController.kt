@@ -48,25 +48,15 @@ internal class LedgerFiltersController(private val model: LedgerViewModel) {
 
     suspend fun rebuildVisible() {
         with(model) {
-            val snapshot = records
-            val selectedMonth = month
-            val selectedKind = kindFilter
-            val query = search.trim()
-            val currency = baseCurrency
-            val result = withContext(Dispatchers.IO) {
-                val filtered = snapshot.filter { item ->
-                    (selectedMonth == null || item.input.date.startsWith(selectedMonth)) &&
-                        (selectedKind == "all" || item.input.kind == selectedKind) &&
-                        (query.isBlank() || listOf(item.input.merchant, item.input.category, item.input.notes)
-                            .any { it.contains(query, ignoreCase = true) })
-                }.sortedWith(compareByDescending<LedgerRecord> { it.input.date }.thenByDescending { it.createdAt })
-                filtered to LedgerDomain.summary(filtered, currency)
-            }
-            val filtersUnchanged = selectedMonth == month && selectedKind == kindFilter && query == search.trim()
-            if (snapshot === records && filtersUnchanged && currency == baseCurrency) {
-                visibleRecords = result.first
-                summary = result.second
+            val source = records
+            val filters = filterSnapshot()
+            val (filtered, totals) = withContext(Dispatchers.IO) { filters.applyTo(source) }
+            if (source === records && filters == filterSnapshot()) {
+                visibleRecords = filtered
+                summary = totals
             }
         }
     }
+
+    private fun filterSnapshot() = with(model) { LedgerFilterSnapshot(month, kindFilter, search.trim(), baseCurrency) }
 }

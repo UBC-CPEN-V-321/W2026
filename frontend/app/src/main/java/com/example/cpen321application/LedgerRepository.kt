@@ -215,7 +215,7 @@ class LedgerRepository(
         val reviewed = LedgerDomain.review(rows, database.load()).filter { it.row.selected }
         if (reviewed.isEmpty()) throw LedgerException("Select at least one transaction to import.")
         if (reviewed.any { it.errors.isNotEmpty() }) throw LedgerException("Fix the highlighted fields in all selected rows before importing.")
-        if (reviewed.any { it.duplicates.isNotEmpty() && !it.row.acknowledgeDuplicate }) {
+        if (reviewed.any(LedgerRowReview::needsDuplicateReview)) {
             throw LedgerException("Review possible duplicates. Skip each duplicate or explicitly choose to keep it.")
         }
         val currency = database.baseCurrency()

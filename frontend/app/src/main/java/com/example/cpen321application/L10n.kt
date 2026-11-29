@@ -8,12 +8,19 @@ import androidx.core.content.edit
 import java.util.Locale
 
 /** Interface languages. [System] follows the device language when it is one of the others. */
-internal enum class AppLanguage(val tag: String, val label: String) {
+internal enum class AppLanguage(
+    val tag: String,
+    val label: String,
+    val locale: Locale = Locale.ENGLISH,
+    private val dictionary: () -> Map<String, String> = { emptyMap() },
+) {
     System("system", "System default"),
     English("en", "English"),
-    SimplifiedChinese("zh-Hans", "简体中文"),
-    TraditionalChinese("zh-Hant", "繁體中文"),
-    French("fr", "Français"),
+    SimplifiedChinese("zh-Hans", "简体中文", Locale.SIMPLIFIED_CHINESE, { ZH_HANS }),
+    TraditionalChinese("zh-Hant", "繁體中文", Locale.TRADITIONAL_CHINESE, { ZH_HANT }),
+    French("fr", "Français", Locale.FRENCH, { FR });
+
+    fun translate(text: String): String = dictionary()[text] ?: text
 }
 
 /**
@@ -32,12 +39,7 @@ internal object L10n {
     val effective: AppLanguage get() = if (selected == AppLanguage.System) fromLocale(Locale.getDefault()) else selected
 
     /** Locale for dates and month names in the shown language. */
-    val locale: Locale get() = when (effective) {
-        AppLanguage.SimplifiedChinese -> Locale.SIMPLIFIED_CHINESE
-        AppLanguage.TraditionalChinese -> Locale.TRADITIONAL_CHINESE
-        AppLanguage.French -> Locale.FRENCH
-        AppLanguage.System, AppLanguage.English -> Locale.ENGLISH
-    }
+    val locale: Locale get() = effective.locale
 
     fun load(context: Context) {
         val tag = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getString(KEY, null)
@@ -56,12 +58,7 @@ internal object L10n {
         else -> AppLanguage.English
     }
 
-    fun translate(text: String, language: AppLanguage = effective): String = when (language) {
-        AppLanguage.SimplifiedChinese -> ZH_HANS[text]
-        AppLanguage.TraditionalChinese -> ZH_HANT[text]
-        AppLanguage.French -> FR[text]
-        AppLanguage.System, AppLanguage.English -> null
-    } ?: text
+    fun translate(text: String, language: AppLanguage = effective): String = language.translate(text)
 }
 
 /** Translates fixed interface text into the selected language. */

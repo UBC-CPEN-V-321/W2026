@@ -1,8 +1,8 @@
-import { timingSafeEqual } from 'node:crypto';
 import type { Response } from 'express';
 import { hashPassword, rejectUnknownPassword, verifyPassword } from './password';
 import { DuplicateAccountError, type UserStore } from './userStore';
-import { normalizeUsername, passwordProblem } from './validation';
+import { matchesPasswordConfirmation, PASSWORD_MAX_LENGTH, passwordProblem } from './passwordPolicy';
+import { normalizeUsername } from './validation';
 
 function credentials(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? value as Record<string, unknown> : {};
@@ -16,10 +16,7 @@ export async function registerAccount(value: unknown, users: UserStore, res: Res
   const problem = passwordProblem(password);
   if (!username) { res.status(400).json({ error: 'Use 3-30 letters, numbers, dots, hyphens or underscores for your username.' }); return; }
   if (typeof password !== 'string' || problem) { res.status(400).json({ error: problem }); return; }
-  const confirmation = body.confirmPassword;
-  // UTF-16 preserves exact string matching, including unpaired surrogate code units.
-  if (typeof confirmation !== 'string' || confirmation.length !== password.length ||
-      !timingSafeEqual(Buffer.from(confirmation, 'utf16le'), Buffer.from(password, 'utf16le'))) {
+  if (!matchesPasswordConfirmation(password, body.confirmPassword)) {
     res.status(400).json({ error: 'Passwords do not match.' }); return;
   }
   if (await users.findByUsername(username)) { res.status(409).json({ error: USERNAME_TAKEN }); return; }
@@ -36,7 +33,7 @@ export async function passwordAccount(value: unknown, users: UserStore, res: Res
   const body = credentials(value);
   const username = normalizeUsername(body.username);
   const password = body.password;
-  if (!username || typeof password !== 'string' || !password || password.length > 128) {
+  if (!username || typeof password !== 'string' || !password || password.length > PASSWORD_MAX_LENGTH) {
     res.status(400).json({ error: 'Enter your username and password.' }); return;
   }
   const user = await users.findByUsername(username);

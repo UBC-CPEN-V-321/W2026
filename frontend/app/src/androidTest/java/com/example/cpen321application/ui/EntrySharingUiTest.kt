@@ -28,29 +28,8 @@ class EntrySharingUiTest {
     @Before fun english() { L10n.select(context, AppLanguage.English) }
     @After fun cleanup() { context.deleteDatabase(database); L10n.select(context, oldLanguage) }
 
-    private class Gateway(var available: List<ExpenseGroup>, var allocation: PersonalShare) : EntrySharingGateway {
-        val calls = mutableListOf<String>()
-        var failNextGroup: String? = null
-        var expired = false
-        var failMark = false
-        val marked = mutableListOf<String>()
-        override fun groups(token: String) = available
-        override fun share(session: Session, group: ExpenseGroup, record: LedgerRecord): Boolean {
-            if (failNextGroup == group.id) { failNextGroup = null; throw java.io.IOException("Temporary failure") }
-            synchronized(calls) { calls.add("${group.id}/${record.id}") }
-            return true
-        }
-        override fun personalShare(session: Session, groupId: String, expenseId: String): PersonalShare {
-            if (expired) throw ApiException(401, "Expired")
-            return allocation
-        }
-        override fun markImported(session: Session, groupId: String, expenseId: String) {
-            if (failMark) throw java.io.IOException("Temporary failure")
-            synchronized(marked) { marked.add("$groupId/$expenseId") }
-        }
-    }
-
-    private fun gateway(groups: List<ExpenseGroup> = listOf(group)) = Gateway(groups, PersonalShare(record.input.copy(amount = "4.25"), null, group.name))
+    private fun gateway(groups: List<ExpenseGroup> = listOf(group)) =
+        FakeEntrySharingGateway(groups, PersonalShare(record.input.copy(amount = "4.25"), null, group.name))
     private fun waitText(text: String) = compose.waitUntil(10000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun sharesSelectedEntriesWithMultipleGroupsAndRetriesOnlyFailedTargets() {
