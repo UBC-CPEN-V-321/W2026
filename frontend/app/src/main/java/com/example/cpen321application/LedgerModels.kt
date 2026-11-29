@@ -71,7 +71,10 @@ data class LedgerRowReview(
     val row: LedgerImportRow,
     val errors: Map<String, String>,
     val duplicates: List<DuplicateMatch>
-)
+) {
+    val needsDuplicateReview: Boolean get() = duplicates.isNotEmpty() && !row.acknowledgeDuplicate
+    val needsAttention: Boolean get() = errors.isNotEmpty() || needsDuplicateReview
+}
 
 data class LedgerSummary(
     val currency: String,

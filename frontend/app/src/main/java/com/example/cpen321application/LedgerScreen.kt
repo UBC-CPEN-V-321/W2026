@@ -75,7 +75,7 @@ private fun LedgerActions(model: LedgerViewModel, onShare: (() -> Unit)? = null)
                 ) { Text(if (model.page == LedgerPage.ImportEditor) t("Apply changes") else t("Save")) }
                 LedgerPage.Import -> if (model.importRows.isNotEmpty()) {
                     val selected = model.importReviews.filter { it.row.selected }
-                    val unresolved = selected.count { it.errors.isNotEmpty() || (it.duplicates.isNotEmpty() && !it.row.acknowledgeDuplicate) }
+                    val unresolved = selected.count(LedgerRowReview::needsAttention)
                     if (unresolved > 0) Text(
                         if (unresolved == 1) t("1 selected row needs attention") else tf("%1\$d selected rows need attention", unresolved),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)

@@ -1,54 +1,15 @@
 import { asyncHandler } from '../asyncHandler';
 import { isHistoricalDate } from '../dates';
-import { isUtf8 } from 'node:buffer';
+import { readDocument } from './documentUpload';
+import { MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES } from './documentEncoding';
 import { isSupportedCurrencyCode } from '../currencies';
 import { Router, json, type ErrorRequestHandler } from 'express';
 import { rateLimit } from '../rateLimit';
 import { CURRENCIES, CATEGORIES } from './domain';
 import { FrankfurterFxProvider, OpenAiDocumentExtractor, LedgerServiceError, isDocumentRecognitionConfigured,
-  type DocumentExtractor, type FxProvider, type DocumentFile } from './providers';
+  type DocumentExtractor, type FxProvider } from './providers';
 
-export const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-
-function readDocument(body: unknown): { file: DocumentFile; currency: string } {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new LedgerServiceError(400, 'A document is required.');
-  const { fileName, mimeType, dataBase64, defaultCurrency } = body as Record<string, unknown>;
-  if (typeof fileName !== 'string' || !fileName.trim() || fileName.length > 180 || [...fileName].some(char => char.charCodeAt(0) < 32 || char === '/' || char === '\\')) {
-    throw new LedgerServiceError(400, 'Choose a document with a valid file name (up to 180 characters).');
-  }
-  if (!isSupportedCurrencyCode(defaultCurrency)) throw new LedgerServiceError(400, 'Choose a supported default currency.');
-  if (typeof mimeType !== 'string' || !['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'text/csv'].includes(mimeType)) {
-    throw new LedgerServiceError(415, 'Choose a CSV, PDF, JPEG, PNG or WebP file.');
-  }
-  const bytes = decodeDocument(dataBase64, mimeType.startsWith('image/') ? MAX_IMAGE_BYTES : MAX_DOCUMENT_BYTES);
-  if (!matchesDocumentType(mimeType, bytes)) throw new LedgerServiceError(415, 'The file content does not match its type. Choose a UTF-8 CSV, PDF or original image.');
-  return { file: { fileName: fileName.trim(), mimeType, bytes }, currency: defaultCurrency };
-}
-
-function decodeDocument(dataBase64: unknown, maximum: number): Buffer {
-  if (typeof dataBase64 === 'string' && dataBase64.length > Math.ceil(maximum / 3) * 4) {
-    throw new LedgerServiceError(413, 'PDFs and CSVs support up to 20 MB; images up to 5 MiB.');
-  }
-  if (typeof dataBase64 !== 'string' || dataBase64.length === 0 ||
-      dataBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(dataBase64)) {
-    throw new LedgerServiceError(400, 'The document is invalid or too large. PDFs and CSVs support up to 20 MB; images up to 5 MiB.');
-  }
-  const bytes = Buffer.from(dataBase64, 'base64');
-  if (bytes.length > maximum || bytes.toString('base64') !== dataBase64) throw new LedgerServiceError(413, 'PDFs and CSVs support up to 20 MB; images up to 5 MiB.');
-  return bytes;
-}
-
-function matchesDocumentType(mimeType: string, bytes: Buffer): boolean {
-  if (mimeType === 'text/csv') return isUtf8(bytes) && !bytes.includes(0) && bytes.toString('utf8').trim().length > 0;
-  return mimeType === 'image/jpeg'
-    ? bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
-    : mimeType === 'image/png'
-    ? bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-    : mimeType === 'image/webp'
-    ? bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP'
-    : bytes.toString('ascii', 0, 5) === '%PDF-';
-}
+export { MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES } from './documentEncoding';
 
 export function createLedgerRouter(dependencies: { fx?: FxProvider; extractor?: DocumentExtractor } = {}): Router {
   const router = Router();
