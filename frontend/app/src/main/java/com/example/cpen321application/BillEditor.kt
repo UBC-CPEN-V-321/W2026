@@ -68,20 +68,24 @@ internal class BillDraft {
     /** Kept across rotation and uncertain network results so retrying cannot duplicate a bill. */
     var requestId = UUID.randomUUID().toString()
 
-    fun sameAllocation(other: BillDraft): Boolean =
-        amount == other.amount && tax == other.tax && tip == other.tip && mode == other.mode &&
-            legacy == other.legacy && receiptSplit == other.receiptSplit && tipChoice == other.tipChoice &&
-            paidBy == other.paidBy && selected == other.selected && custom == other.custom &&
-            extraEnabled == other.extraEnabled && extraRates == other.extraRates &&
-            percentages == other.percentages && adjustments == other.adjustments
+    /** True when every input that decides who pays what is unchanged; the description may differ. */
+    fun sameAllocation(other: BillDraft): Boolean = allocation() == other.allocation()
+
+    private fun allocation(): List<Any> = listOf(
+        amount, tax, tip, mode, legacy, receiptSplit, tipChoice, paidBy, selected, custom,
+        extraEnabled, extraRates, percentages, adjustments,
+    )
 
     // An existing bill wins over a receipt prefill; a new bill without either starts empty.
     private fun fillAmounts(bill: GroupBill?, prefill: BillPrefill?, digits: Int) {
         description = bill?.description ?: prefill?.description.orEmpty()
-        amount = bill?.let { Money.format(it.amountCents, digits) } ?: prefill?.total.orEmpty()
-        tax = bill?.taxCents?.takeIf { it > 0 }?.let { Money.format(it, digits) } ?: prefill?.tax.orEmpty()
-        tip = bill?.tipCents?.takeIf { it > 0 }?.let { Money.format(it, digits) } ?: prefill?.tip.orEmpty()
+        amount = positiveText(bill?.amountCents, digits) ?: prefill?.total.orEmpty()
+        tax = positiveText(bill?.taxCents, digits) ?: prefill?.tax.orEmpty()
+        tip = positiveText(bill?.tipCents, digits) ?: prefill?.tip.orEmpty()
     }
+
+    private fun positiveText(cents: Long?, digits: Int): String? =
+        cents?.takeIf { it > 0 }?.let { Money.format(it, digits) }
 
     // A custom bill without its meal calculation was saved by an older version and keeps its final shares.
     private fun fillSplit(summary: GroupExpenseSummary, bill: GroupBill?, prefill: BillPrefill?, selfId: String) {
@@ -99,7 +103,7 @@ internal class BillDraft {
         val shares = bill?.shares.orEmpty().associateBy { it.userId }
         custom = members.associate { it.id to customText(meal[it.id], shares[it.id], digits) }
         extraEnabled = members.associate { member ->
-            member.id to (meal[member.id]?.let { Money.parse(it.extraTaxRate, true) != 0L } ?: false)
+            member.id to (meal[member.id]?.extraTaxRate?.let { Money.parse(it, true) != 0L } == true)
         }
         extraRates = members.associate { it.id to (meal[it.id]?.extraTaxRate ?: "7") }
         percentages = members.associate { member ->
@@ -110,10 +114,10 @@ internal class BillDraft {
         }
     }
 
-    private fun customText(meal: MealMember?, share: BillShare?, digits: Int): String = when {
-        meal != null -> Money.format(meal.subtotalCents, digits)
-        legacy && share != null -> Money.format(share.amountCents, digits)
-        else -> ""
+    // A saved meal shows each pretax amount; a bill from an older version shows its final shares.
+    private fun customText(meal: MealMember?, share: BillShare?, digits: Int): String {
+        val cents = meal?.subtotalCents ?: share?.amountCents?.takeIf { legacy }
+        return cents?.let { Money.format(it, digits) }.orEmpty()
     }
 
     companion object {
