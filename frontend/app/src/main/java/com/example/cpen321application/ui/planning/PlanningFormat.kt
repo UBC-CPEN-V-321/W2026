@@ -1,6 +1,7 @@
 package com.example.cpen321application.ui.planning
 
 import com.example.cpen321application.data.PlanLeg
+import com.example.cpen321application.data.PlanWarning
 import com.example.cpen321application.data.RouteLabel
 import com.example.cpen321application.data.RouteOption
 import com.example.cpen321application.data.TripMode
@@ -24,6 +25,9 @@ fun labelText(label: RouteLabel) = when (label) {
     RouteLabel.CHEAPEST -> "Cheapest"
     RouteLabel.FASTEST -> "Fastest"
     RouteLabel.BALANCED -> "Balanced"
+    RouteLabel.FEWER_TRANSFERS -> "Fewer transfers"
+    RouteLabel.LESS_WALKING -> "Less walking"
+    RouteLabel.ALTERNATIVE -> "Alternative"
 }
 
 /** "8:12" in the given time zone. */
@@ -111,10 +115,23 @@ fun arriveByInstant(
 /** How the route list is ordered. Only reorders: changing it never asks the Planner again. */
 enum class SortBy { COST, TIME }
 
-/** Cheapest first (ties go to the faster), or fastest first (ties go to the cheaper). */
-fun sortRoutes(routes: List<RouteOption>, sortBy: SortBy): List<RouteOption> = when (sortBy) {
+/**
+ * Cheapest first (ties go to the faster), or by time, as the Planner ranks routes (ties go to the cheaper): leaving
+ * now, the earliest arrival first; with an [arriveBy] time, the routes that make it first, latest departure first
+ * (the least time spent waiting at the other end), then the late ones by arrival.
+ */
+fun sortRoutes(routes: List<RouteOption>, sortBy: SortBy, arriveBy: Instant? = null): List<RouteOption> = when (sortBy) {
     SortBy.COST -> routes.sortedWith(compareBy({ it.totalCostCents }, { it.totalDurationSeconds }))
-    SortBy.TIME -> routes.sortedWith(compareBy({ it.totalDurationSeconds }, { it.totalCostCents }))
+    SortBy.TIME -> if (arriveBy == null) {
+        routes.sortedWith(compareBy({ it.arriveAt }, { it.totalCostCents }))
+    } else {
+        routes.sortedWith(
+            compareBy<RouteOption> { it.lateByMinutes > 0 }
+                .thenByDescending { if (it.lateByMinutes > 0) Instant.MIN else it.leaveAt }
+                .thenBy { it.arriveAt }
+                .thenBy { it.totalCostCents },
+        )
+    }
 }
 
 /** A line of the top bar: a place, or the connector between two places saying how you travel it. */
@@ -162,12 +179,17 @@ private fun connectorText(group: List<PlanLeg>): String {
     }
 }
 
-/** "No routes found…", with a nudge to allow longer walks when transit is on and the limit is short. */
-fun noRoutesText(modes: Set<TripMode>, maxWalkMinutes: Int): String {
+/**
+ * "No routes found…", with a nudge to allow longer walks when transit is on and the limit is short, or, when a
+ * bike-only trip is too long to ride ([PlanWarning.BICYCLE_TOO_FAR]), a message saying so.
+ */
+fun noRoutesText(modes: Set<TripMode>, maxWalkMinutes: Int, warnings: List<PlanWarning> = emptyList()): String {
+    if (PlanWarning.BICYCLE_TOO_FAR in warnings) return BICYCLE_TOO_FAR
     val base = NO_ROUTES
     val walkHelps = TripMode.TRANSIT in modes && maxWalkMinutes < SHORT_WALK_LIMIT_MINUTES
     return if (walkHelps) "$base Try allowing a longer walk." else base
 }
 
 const val NO_ROUTES = "No routes found between these places."
+const val BICYCLE_TOO_FAR = "This trip is too far to bike the whole way. Turn on Transit or Drive to see routes."
 private const val SHORT_WALK_LIMIT_MINUTES = 30

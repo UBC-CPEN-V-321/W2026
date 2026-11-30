@@ -295,6 +295,27 @@ type GoogleRoute = NonNullable<GoogleDetailsResponse['routes']>[number];
 interface RouteTime { departureTime?: string; arrivalTime?: string }
 
 /**
+ * When a transit route really starts and ends: the first ride's timetabled departure less the walk before it, and the
+ * last ride's timetabled arrival plus the walk after it. Undefined when Google gave no timetable for either ride, so
+ * the caller falls back to the requested time and the route's duration.
+ */
+function timetableTimes(steps: readonly GoogleStep[]): { departAt: string; arriveAt: string } | undefined {
+  const rides = steps.flatMap((step, index) => (step.travelMode === 'TRANSIT' ? [index] : []));
+  const first = rides[0];
+  const last = rides[rides.length - 1];
+  if (first === undefined || last === undefined) return undefined;
+  const boardAt = isoTimestamp(steps[first]?.transitDetails?.stopDetails?.departureTime);
+  const alightAt = isoTimestamp(steps[last]?.transitDetails?.stopDetails?.arrivalTime);
+  if (boardAt === undefined || alightAt === undefined) return undefined;
+  const walkSeconds = (part: readonly GoogleStep[]): number =>
+    part.reduce((total, step) => total + (seconds(step.staticDuration) ?? 0), 0);
+  return {
+    departAt: new Date(Date.parse(boardAt) - walkSeconds(steps.slice(0, first)) * 1000).toISOString(),
+    arriveAt: new Date(Date.parse(alightAt) + walkSeconds(steps.slice(last + 1)) * 1000).toISOString(),
+  };
+}
+
+/**
  * Retrieves full route geometry and transit labels for one planned leg. A transit request also asks Google for its
  * alternative routes, so the Planner can pick one that fits the user's max walk; every route that parses is returned.
  */
@@ -317,12 +338,14 @@ export async function computeRouteDetails(
   });
 }
 
-/** Parses one Google route into a RouteDetail, or null when it has no duration or geometry. */
+/**
+ * Parses one Google route into a RouteDetail, or null when it has no duration or geometry. A transit route's departAt
+ * and arriveAt come from its timetable when Google gives one (see timetableTimes), else from the requested time.
+ */
 function toRouteDetail(route: GoogleRoute, time: RouteTime): RouteDetail | null {
   const durationSeconds = seconds(route.duration);
   const polyline = route.polyline?.encodedPolyline;
   if (durationSeconds === undefined || polyline === undefined) return null;
-
 
   const transitLines = (route.legs ?? []).flatMap((leg) => leg.steps ?? []).flatMap((step) => {
     const details = step.transitDetails;
@@ -333,8 +356,9 @@ function toRouteDetail(route: GoogleRoute, time: RouteTime): RouteDetail | null 
     if (step.travelMode !== 'WALK') return total;
     return total + (seconds(step.staticDuration) ?? 0);
   }, 0);
-  let departAt = isoTimestamp(time.departureTime);
-  let arriveAt = isoTimestamp(time.arrivalTime);
+  const timetable = timetableTimes((route.legs ?? []).flatMap((leg) => leg.steps ?? []));
+  let departAt = timetable?.departAt ?? isoTimestamp(time.departureTime);
+  let arriveAt = timetable?.arriveAt ?? isoTimestamp(time.arrivalTime);
   if (departAt === undefined && arriveAt !== undefined) {
     departAt = new Date(Date.parse(arriveAt) - durationSeconds * 1000).toISOString();
   }

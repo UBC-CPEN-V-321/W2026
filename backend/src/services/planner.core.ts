@@ -37,8 +37,14 @@ export interface PricedChain {
   score: number;
 }
 
+/**
+ * What a route option is called. Mixed-mode plans use Cheapest, Fastest and Balanced; a transit-only plan calls its
+ * earliest arrival Fastest and names the others by what sets them apart from it.
+ */
+export type RouteLabel = 'CHEAPEST' | 'FASTEST' | 'BALANCED' | 'FEWER_TRANSFERS' | 'LESS_WALKING' | 'ALTERNATIVE';
+
 export interface CandidateRoute extends PricedChain {
-  label: 'CHEAPEST' | 'FASTEST' | 'BALANCED';
+  label: RouteLabel;
   leaveAt: Date;
   arriveAt: Date;
   lateByMinutes: number;
@@ -60,6 +66,8 @@ export interface RouteChoice {
   durationSeconds: number;
   longestWalkSeconds: number;
   transitLines: readonly unknown[];
+  departAt: string; // ISO time, or '' when Google gave none (bike and drive routes asked without a time)
+  arriveAt: string;
 }
 
 const EARTH_RADIUS_METERS = 6_371_000;
@@ -239,12 +247,105 @@ export function pruneSpots<T extends ChainEstimate>(
   ));
 }
 
-/** The shortest of Google's alternative routes whose longest walk fits [maxWalkSeconds]; ties go to fewer lines. */
-export function chooseRoute<T extends RouteChoice>(routes: readonly T[], maxWalkSeconds: number): T | null {
-  const fitting = routes
-    .filter((route) => route.longestWalkSeconds <= maxWalkSeconds)
-    .sort((a, b) => a.durationSeconds - b.durationSeconds || a.transitLines.length - b.transitLines.length);
-  return fitting[0] ?? null;
+/** One of Google's alternatives that the Planner won't use, and why, for the debug log. */
+export interface DroppedRoute<T> {
+  route: T;
+  reason: string;
+}
+
+// a route's time in ms, or NaN when it has none
+function timeMs(value: string): number {
+  return value === '' ? Number.NaN : Date.parse(value);
+}
+
+/**
+ * Orders routes best first. Leaving now, the earliest arrival wins. With an arrive-by time, the routes that make it
+ * come first, latest departure first (the least time spent waiting at the other end), then the late ones by arrival.
+ * Routes without times (bike and drive) are compared by duration. Ties go to the shorter ride, then fewer lines.
+ */
+export function compareRoutes(a: RouteChoice, b: RouteChoice, arriveBy: Date | null): number {
+  const tieBreak = a.durationSeconds - b.durationSeconds || a.transitLines.length - b.transitLines.length;
+  const aArrive = timeMs(a.arriveAt);
+  const bArrive = timeMs(b.arriveAt);
+  if (Number.isNaN(aArrive) || Number.isNaN(bArrive)) return tieBreak;
+  if (arriveBy !== null) {
+    const aOnTime = aArrive <= arriveBy.getTime();
+    const bOnTime = bArrive <= arriveBy.getTime();
+    if (aOnTime !== bOnTime) return aOnTime ? -1 : 1;
+    const aDepart = timeMs(a.departAt);
+    const bDepart = timeMs(b.departAt);
+    if (aOnTime && !Number.isNaN(aDepart) && !Number.isNaN(bDepart) && aDepart !== bDepart) return bDepart - aDepart;
+  }
+  return aArrive - bArrive || tieBreak;
+}
+
+/**
+ * Sorts Google's alternatives best first (see compareRoutes) and sets aside the ones the Planner can't use: a longest
+ * walk over [maxWalkSeconds], whatever [reject] objects to (e.g. a bike leg over its limit), or a repeat of a route
+ * already kept (same lines at the same times).
+ */
+export function rankRoutes<T extends RouteChoice>(
+  routes: readonly T[],
+  maxWalkSeconds: number,
+  arriveBy: Date | null = null,
+  reject: (route: T) => string | null = () => null,
+): { kept: T[]; dropped: DroppedRoute<T>[] } {
+  const kept: T[] = [];
+  const dropped: DroppedRoute<T>[] = [];
+  const seen = new Set<string>();
+  for (const route of [...routes].sort((a, b) => compareRoutes(a, b, arriveBy))) {
+    const rejected = route.longestWalkSeconds > maxWalkSeconds
+      ? `walk ${Math.round(route.longestWalkSeconds / 60)} min > max ${Math.round(maxWalkSeconds / 60)} min`
+      : reject(route);
+    const key = `${JSON.stringify(route.transitLines)}|${route.departAt}|${route.arriveAt}|${route.durationSeconds}`;
+    if (rejected !== null) dropped.push({ route, reason: rejected });
+    else if (seen.has(key)) dropped.push({ route, reason: 'same as a route already kept' });
+    else {
+      seen.add(key);
+      kept.push(route);
+    }
+  }
+  return { kept, dropped };
+}
+
+/** The best of Google's alternative routes that fits [maxWalkSeconds] (see rankRoutes), or null when none does. */
+export function chooseRoute<T extends RouteChoice>(
+  routes: readonly T[],
+  maxWalkSeconds: number,
+  arriveBy: Date | null = null,
+): T | null {
+  return rankRoutes(routes, maxWalkSeconds, arriveBy).kept[0] ?? null;
+}
+
+/** What labelling transit-only alternatives compares. */
+export interface AlternativeTraits {
+  transfers: number; // vehicle changes
+  walkSeconds: number; // all walking, not just the longest stretch
+}
+
+// less walking only counts when it saves at least a minute
+const LESS_WALKING_MIN_SECONDS = 60;
+
+/**
+ * Labels transit-only options already ranked best first. The first is Fastest. Each other one is named by what it
+ * does better than Fastest: Fewer transfers, then Less walking, else Alternative. A label is used once while another
+ * still fits, so two options share one only when nothing else describes them.
+ */
+export function labelAlternatives(ranked: readonly AlternativeTraits[]): RouteLabel[] {
+  const fastest = ranked[0];
+  if (fastest === undefined) return [];
+  const used = new Set<RouteLabel>(['FASTEST']);
+  return ranked.map((route, index) => {
+    if (index === 0) return 'FASTEST';
+    const fits: RouteLabel[] = [
+      ...(route.transfers < fastest.transfers ? ['FEWER_TRANSFERS' as const] : []),
+      ...(fastest.walkSeconds - route.walkSeconds >= LESS_WALKING_MIN_SECONDS ? ['LESS_WALKING' as const] : []),
+      'ALTERNATIVE',
+    ];
+    const label = fits.find((candidate) => !used.has(candidate)) ?? fits[0] ?? 'ALTERNATIVE';
+    used.add(label);
+    return label;
+  });
 }
 
 /** Drops impossible chains while retaining their spot-specific constraints. */
@@ -409,5 +510,50 @@ export function scheduleBikeTransit(
     bikeDepartAt,
     bikeArriveAt,
     transitArriveAt: transitArrival,
+  };
+}
+export interface BikeTransitBikeSchedule extends BikeTransitSchedule {
+  secondBikeDepartAt: Date;
+  secondBikeArriveAt: Date;
+}
+
+/**
+ * Schedules a bike → transit → bike trip, the bike carried on the bus rack or train: ride to the stop, load the bike
+ * ([boardBufferSeconds]), ride transit, unload it ([alightBufferSeconds]), ride to the destination. Null when the
+ * first ride would have to start before [now].
+ */
+export function scheduleBikeTransitBike(input: {
+  bikeToSeconds: number;
+  bikeFromSeconds: number;
+  transitSeconds: number;
+  transitDepartAt: Date | null;
+  transitArriveAt: Date | null;
+  arriveBy: Date | null;
+  now: Date;
+  boardBufferSeconds: number;
+  alightBufferSeconds: number;
+}): BikeTransitBikeSchedule | null {
+  const afterTransitSeconds = input.alightBufferSeconds + input.bikeFromSeconds;
+  const first = scheduleBikeTransit(
+    'BIKE_TRANSIT',
+    input.bikeToSeconds,
+    input.transitSeconds,
+    input.transitDepartAt,
+    input.transitArriveAt,
+    input.arriveBy === null ? null : new Date(input.arriveBy.getTime() - afterTransitSeconds * 1000),
+    input.now,
+    input.boardBufferSeconds,
+  );
+  if (first === null) return null;
+  const secondBikeDepartAt = new Date(first.transitArriveAt.getTime() + input.alightBufferSeconds * 1000);
+  const arriveAt = new Date(secondBikeDepartAt.getTime() + input.bikeFromSeconds * 1000);
+  return {
+    ...first,
+    arriveAt,
+    lateByMinutes: input.arriveBy === null
+      ? 0
+      : Math.max(0, Math.ceil((arriveAt.getTime() - input.arriveBy.getTime()) / 60_000)),
+    secondBikeDepartAt,
+    secondBikeArriveAt: arriveAt,
   };
 }

@@ -40,11 +40,15 @@ function positiveIntegerEnv(name: string, defaultValue: number): number {
 
 export const env = {
   port,
-  maxBicycleLegDistanceMeters: positiveIntegerEnv(
-    'MAX_BICYCLE_LEG_DISTANCE_METERS',
-    positiveIntegerEnv('BIKE_STATION_MAX_CYCLING_DISTANCE_METERS', 5000),
+  // a bike leg that reaches or leaves transit; the old setting names still work so existing .env files keep their value
+  maxBikeToTransitDistanceMeters: positiveIntegerEnv(
+    'MAX_BIKE_TO_TRANSIT_DISTANCE_METERS',
+    positiveIntegerEnv('MAX_BICYCLE_LEG_DISTANCE_METERS', positiveIntegerEnv('BIKE_STATION_MAX_CYCLING_DISTANCE_METERS', 5000)),
   ),
-  bikeStationCandidateCount: positiveIntegerEnv('BIKE_STATION_CANDIDATE_COUNT', 3),
+  // a trip ridden by bike the whole way
+  maxBicycleOnlyDistanceMeters: positiveIntegerEnv('MAX_BICYCLE_ONLY_DISTANCE_METERS', 50_000),
+  // transfer points tried at each end of a bike/transit trip; plan-quota.service.ts's cost estimate assumes 5
+  bikeStationCandidateCount: positiveIntegerEnv('BIKE_STATION_CANDIDATE_COUNT', 5),
   bikeToTransitBufferSeconds: positiveIntegerEnv('BIKE_TO_TRANSIT_BUFFER_SECONDS', 120),
   transitToBikeBufferSeconds: positiveIntegerEnv('TRANSIT_TO_BIKE_BUFFER_SECONDS', 120),
   get googleClientId(): string { // must match the server client ID the Android app requests tokens for

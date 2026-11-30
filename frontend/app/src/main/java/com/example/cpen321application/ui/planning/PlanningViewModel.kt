@@ -247,7 +247,7 @@ class PlanningViewModel(
     fun changeSort(order: SortBy) {
         val selected = selectedRoute
         sortBy = order
-        options = sortRoutes(options, order)
+        options = sortRoutes(options, order, arriveBy)
         selectedIndex = options.indexOf(selected).coerceAtLeast(0)
     }
 
@@ -272,7 +272,7 @@ class PlanningViewModel(
     }
 
     private fun show(plan: TripPlan) {
-        options = sortRoutes(plan.options, sortBy)
+        options = sortRoutes(plan.options, sortBy, arriveBy)
         warnings = plan.warnings
         selectedIndex = 0 // the first route is selected on load
         status = if (plan.options.isEmpty()) PlanStatus.NO_ROUTES else PlanStatus.READY

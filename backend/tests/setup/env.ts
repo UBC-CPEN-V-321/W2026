@@ -8,3 +8,7 @@ process.env.GOOGLE_ROUTES_API_KEY ??= 'test-routes-api-key';
 process.env.TRANSLINK_API_KEY = '';
 // a fixed test-only data key, so tests seal and open user data the way production does, without KMS (#89)
 process.env.DATA_KEY ??= Buffer.alloc(32, 7).toString('base64');
+// the bike planner's settings as the code's defaults, whatever backend/.env sets, so plan tests are the same everywhere
+process.env.BIKE_STATION_CANDIDATE_COUNT = '5';
+process.env.MAX_BIKE_TO_TRANSIT_DISTANCE_METERS = '5000';
+process.env.MAX_BICYCLE_ONLY_DISTANCE_METERS = '50000';

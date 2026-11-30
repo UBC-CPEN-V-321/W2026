@@ -49,9 +49,13 @@ internal fun mapLegStyle(mode: TripMode, transitColour: String?): MapLegStyle = 
     TripMode.BICYCLE -> MapLegStyle(BICYCLE_GREEN, 13f, zIndex = 2f)
 }
 
+/**
+ * Where the bike icon for bike leg [index] goes: where the bike meets transit when the next ride (walks skipped) is
+ * transit, which is where it's locked or loaded aboard, else where the leg starts. `null` for a leg that isn't a bike leg.
+ */
 internal fun bicycleMarkerLocation(route: RouteOption, index: Int): LatLng? {
     val leg = route.legs.getOrNull(index)?.takeIf { it.mode == TripMode.BICYCLE } ?: return null
-    return if (route.legs.getOrNull(index + 1)?.mode == TripMode.TRANSIT) leg.to.location else leg.from.location
+    return if (nextRide(route.legs, index)?.mode == TripMode.TRANSIT) leg.to.location else leg.from.location
 }
 
 /** Moves the map to show all of [points] with [paddingPx] around them. Does nothing when there are none. */

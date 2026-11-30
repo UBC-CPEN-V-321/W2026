@@ -2,6 +2,7 @@ package com.example.cpen321application
 
 import com.example.cpen321application.data.FakePlannerApi
 import com.example.cpen321application.data.PlanPlace
+import com.example.cpen321application.data.PlanWarning
 import com.example.cpen321application.data.PlanRequest
 import com.example.cpen321application.data.RouteLabel
 import com.example.cpen321application.data.RouteOption
@@ -15,6 +16,8 @@ import com.example.cpen321application.ui.planning.StripItem
 import com.example.cpen321application.ui.planning.TripLine
 import com.example.cpen321application.ui.planning.lateText
 import com.example.cpen321application.ui.planning.minutes
+import com.example.cpen321application.ui.planning.BICYCLE_TOO_FAR
+import com.example.cpen321application.ui.planning.labelText
 import com.example.cpen321application.ui.planning.noRoutesText
 import com.example.cpen321application.ui.planning.modeStrip
 import com.example.cpen321application.ui.planning.modeStripText
@@ -52,6 +55,39 @@ class PlanningFormatTest {
             modes = setOf(TripMode.DRIVE, TripMode.TRANSIT),
         )
         routes = api.planTrip("token", request).options.associateBy { it.label }
+    }
+
+    @Test
+    fun aBikeOnlyTripTooFarToRideSaysSoInsteadOfNoRoutes() {
+        assertEquals(BICYCLE_TOO_FAR, noRoutesText(setOf(TripMode.BICYCLE), maxWalkMinutes = 10, listOf(PlanWarning.BICYCLE_TOO_FAR)))
+        assertEquals("No routes found between these places.", noRoutesText(setOf(TripMode.BICYCLE), maxWalkMinutes = 10, emptyList()))
+    }
+
+    @Test
+    fun transitOnlyLabelsReadAsPlainWords() {
+        assertEquals("Fewer transfers", labelText(RouteLabel.FEWER_TRANSFERS))
+        assertEquals("Less walking", labelText(RouteLabel.LESS_WALKING))
+        assertEquals("Alternative", labelText(RouteLabel.ALTERNATIVE))
+        assertEquals("Fastest", labelText(RouteLabel.FASTEST))
+    }
+
+    @Test
+    fun sortingByTimeUsesArrivalLeavingNowAndLatestDepartureArrivingBy() {
+        val base = routes.getValue(RouteLabel.CHEAPEST)
+        val at = { clock: String -> Instant.parse("2026-11-02T${clock}:00Z") }
+        // a short ride that arrives last, and a long one that arrives first
+        val shortLate = base.copy(label = RouteLabel.ALTERNATIVE, leaveAt = at("15:40"), arriveAt = at("15:58"), totalDurationSeconds = 1080)
+        val longEarly = base.copy(label = RouteLabel.FASTEST, leaveAt = at("15:10"), arriveAt = at("15:50"), totalDurationSeconds = 2400)
+        val late = base.copy(label = RouteLabel.LESS_WALKING, leaveAt = at("15:50"), arriveAt = at("16:05"), totalDurationSeconds = 900, lateByMinutes = 5)
+
+        assertEquals(
+            listOf(RouteLabel.FASTEST, RouteLabel.ALTERNATIVE, RouteLabel.LESS_WALKING),
+            sortRoutes(listOf(shortLate, late, longEarly), SortBy.TIME).map { it.label },
+        )
+        assertEquals(
+            listOf(RouteLabel.ALTERNATIVE, RouteLabel.FASTEST, RouteLabel.LESS_WALKING), // latest on-time departure first
+            sortRoutes(listOf(late, longEarly, shortLate), SortBy.TIME, arriveBy = NINE_AM).map { it.label },
+        )
     }
 
     @Test
@@ -96,10 +132,10 @@ class PlanningFormatTest {
             listOf(RouteLabel.CHEAPEST, RouteLabel.BALANCED, RouteLabel.FASTEST),
             sortRoutes(all, SortBy.COST).map { it.label },
         )
-        assertEquals(
-            listOf(RouteLabel.FASTEST, RouteLabel.BALANCED, RouteLabel.CHEAPEST),
-            sortRoutes(all, SortBy.TIME).map { it.label },
-        )
+        // these are arrive-by routes, so by time is latest departure first
+        val byTime = sortRoutes(all, SortBy.TIME, arriveBy = NINE_AM)
+        assertEquals(RouteLabel.FASTEST, byTime.first().label)
+        assertEquals(all.sortedByDescending { it.leaveAt }.map { it.label }, byTime.map { it.label })
         val sameCost = routes.getValue(RouteLabel.FASTEST).copy(totalCostCents = 335)
         assertEquals(RouteLabel.FASTEST, sortRoutes(listOf(routes.getValue(RouteLabel.CHEAPEST), sameCost), SortBy.COST).first().label)
     }

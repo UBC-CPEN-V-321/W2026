@@ -8,7 +8,7 @@ import { SessionModel } from '../../src/models/session.model';
 import { bearer, createSignedInUser } from '../helpers/auth';
 import { failingQuery, useTestDatabase } from '../helpers/db';
 import { decodePolyline } from '../helpers/polyline';
-import { rankBikeStationCandidates, SEEDED_BIKE_STATIONS } from '../../src/services/bike-station.service';
+import { MAX_PRICED_STATIONS, rankBikeStationCandidates, SEEDED_BIKE_STATIONS } from '../../src/services/bike-station.service';
 
 useTestDatabase();
 
@@ -90,9 +90,7 @@ function transitRoute(steps: object[]): object {
 
 // plans BODY (transit only) for a user with [maxWalkMinutes] saved, sending [extra] in the request
 async function planWithMaxWalk(maxWalkMinutes: number, steps: object[], extra: object = {}): Promise<request.Response> {
-  jest.spyOn(globalThis, 'fetch')
-    .mockResolvedValueOnce(googleSays(MATRIX))
-    .mockResolvedValueOnce(googleSays(transitRoute(steps)));
+  jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(googleSays(transitRoute(steps)));
   const { token } = await createSignedInUser({ maxWalkMinutes });
   return request(createApp()).post('/api/routes/plan').set('Authorization', bearer(token)).send({ ...BODY, ...extra });
 }
@@ -119,14 +117,14 @@ function stationJourney(): {
     originStations: rankBikeStationCandidates(
       { origin, destination, bikeLegEndpoint: 'ORIGIN' },
       SEEDED_BIKE_STATIONS,
-      env.maxBicycleLegDistanceMeters,
-      env.bikeStationCandidateCount,
+      env.maxBikeToTransitDistanceMeters,
+      MAX_PRICED_STATIONS,
     ),
     destinationStations: rankBikeStationCandidates(
       { origin, destination, bikeLegEndpoint: 'DESTINATION' },
       SEEDED_BIKE_STATIONS,
-      env.maxBicycleLegDistanceMeters,
-      env.bikeStationCandidateCount,
+      env.maxBikeToTransitDistanceMeters,
+      MAX_PRICED_STATIONS,
     ),
   };
 }
@@ -204,7 +202,12 @@ function mockBikeTransitGoogle(
       const origins = latitudes(body.origins);
       const destinations = latitudes(body.destinations);
       const seconds = mode === 'BICYCLE' ? bikeSeconds : transitSeconds;
-      return Promise.resolve(googleSays(matrixOf(origins, destinations, seconds)));
+      const elements = matrixOf(origins, destinations, seconds) as { originIndex: number; destinationIndex: number }[];
+      // bike elements carry the same distances as the detailed bike routes, since screening checks them too
+      return Promise.resolve(googleSays(mode !== 'BICYCLE' ? elements : elements.map((element) => ({
+        ...element,
+        distanceMeters: bicycleDistanceMeters(origins[element.originIndex] ?? 0, destinations[element.destinationIndex] ?? 0),
+      }))));
     }
     const from = body.origin?.location?.latLng?.latitude ?? 0;
     const to = body.destination?.location?.latLng?.latitude ?? 0;
@@ -249,15 +252,41 @@ test('Plans a bicycle-only journey and keeps bicycle time out of the walking lim
   expect(googleRequest(fetch.mock.calls[0]?.[1]).travelMode).toBe('BICYCLE');
 });
 
-test('Drops bicycle routes whose routed distance exceeds the configured bicycle limit', async () => {
+test('Drops bicycle routes whose routed distance exceeds the bicycle-only limit and says it is too far', async () => {
   jest.spyOn(globalThis, 'fetch')
     .mockResolvedValueOnce(googleSays(MATRIX))
-    .mockResolvedValueOnce(googleSays(bicycleDetails(900, env.maxBicycleLegDistanceMeters + 1)));
+    .mockResolvedValueOnce(googleSays(bicycleDetails(900, env.maxBicycleOnlyDistanceMeters + 1)));
 
   const response = await submitPlan(['BICYCLE']);
 
   expect(response.status).toBe(200);
   expect(response.body.options).toEqual([]);
+  expect(response.body.warnings).toEqual(['BICYCLE_TOO_FAR']);
+});
+
+test('Drops an over-limit bike-only ride at screening, without asking for its details', async () => {
+  const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(googleSays([
+    { originIndex: 0, destinationIndex: 0, duration: '9000s', distanceMeters: env.maxBicycleOnlyDistanceMeters + 1, condition: 'ROUTE_EXISTS' },
+  ]));
+
+  const response = await submitPlan(['BICYCLE']);
+
+  expect(response.status).toBe(200);
+  expect(response.body).toEqual({ options: [], warnings: ['BICYCLE_TOO_FAR'] });
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test('Allows a bike-only ride longer than the bike-to-transit limit', async () => {
+  jest.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(googleSays([{ originIndex: 0, destinationIndex: 0, duration: '2400s', distanceMeters: 12_000, condition: 'ROUTE_EXISTS' }]))
+    .mockResolvedValueOnce(googleSays(bicycleDetails(2400, 12_000)));
+
+  const response = await submitPlan(['BICYCLE']);
+
+  expect(response.status).toBe(200);
+  expect(response.body.options).toHaveLength(1);
+  expect(response.body.options[0].totalDistanceMeters).toBe(12_000);
+  expect(response.body.warnings).toEqual([]);
 });
 
 test('Plans bicycle-to-transit and prefers a farther station when its full journey is faster', async () => {
@@ -318,7 +347,7 @@ test('Rejects an over-limit station route and compares the remaining bicycle-tra
     new Map(),
     new Map(),
     (from, to) => from === journey.origin.lat && to === rejectedStationLat
-      ? env.maxBicycleLegDistanceMeters + 1
+      ? env.maxBikeToTransitDistanceMeters + 1
       : 2000,
   );
   const { token } = await createSignedInUser({
@@ -686,32 +715,29 @@ describe('Mocked: POST /api/routes/plan', () => {
     expect(await UserModel.findById(user._id).lean()).not.toBeNull();
   });
 
-  // Mocked behavior: Google returns one transit matrix result and one detailed route
+  // Mocked behavior: Google returns one detailed transit route
   // Input: valid session, Vancouver origin and destination, transit mode, leave now
   // Expected status code: 200
-  // Expected behavior: the baseline is priced and returned with Google geometry and line details
-  // Expected output: one CHEAPEST option and no warnings
+  // Expected behavior: transit-only skips screening and makes one detailed request, with alternatives
+  // Expected output: one FASTEST option and no warnings
   test('Plans a transit-only baseline', async () => {
-    const fetchMock = jest.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(googleSays(MATRIX))
-      .mockResolvedValueOnce(googleSays(DETAIL));
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(googleSays(DETAIL));
 
     const response = await submitPlan();
-    const matrixRequest = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
-      origins: { waypoint?: { location?: { latLng?: { latitude?: number; longitude?: number } } } }[];
-      destinations: { waypoint?: { location?: { latLng?: { latitude?: number; longitude?: number } } } }[];
-    };
+    const detailRequest = googleRequest(fetchMock.mock.calls[0]?.[1]);
 
     expect(response.status).toBe(200);
-    expect(matrixRequest.origins[0]?.waypoint?.location?.latLng).toEqual({ latitude: BODY.origin.lat, longitude: BODY.origin.lng });
-    expect(matrixRequest.destinations[0]?.waypoint?.location?.latLng).toEqual({
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('computeRoutes');
+    expect(detailRequest.origin?.location?.latLng).toEqual({ latitude: BODY.origin.lat, longitude: BODY.origin.lng });
+    expect(detailRequest.destination?.location?.latLng).toEqual({
       latitude: BODY.destination.lat,
       longitude: BODY.destination.lng,
     });
+    expect(detailRequest.computeAlternativeRoutes).toBe(true);
     expect(response.body.warnings).toEqual([]);
     expect(response.body.options).toHaveLength(1);
     expect(response.body.options[0]).toMatchObject({
-      label: 'CHEAPEST',
+      label: 'FASTEST',
       totalDistanceMeters: 5000,
       totalDurationSeconds: 1200,
       transferPoints: [],
@@ -719,7 +745,7 @@ describe('Mocked: POST /api/routes/plan', () => {
       legs: [{ mode: 'TRANSIT', polyline: ROUTE_POLYLINE, transitLines: [{ name: '99', colour: '#00843D', headsign: 'Waterfront' }] }],
     });
     expectEveryLegHasDecodedGeometry(response);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   // Mocked behavior: Google returns three consecutive walking steps followed by one transit step
@@ -780,9 +806,7 @@ describe('Mocked: POST /api/routes/plan', () => {
         }],
       }],
     };
-    const fetchMock = jest.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(googleSays(MATRIX))
-      .mockResolvedValueOnce(googleSays(detail));
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(googleSays(detail));
 
     const response = await submitPlan();
 
@@ -798,7 +822,7 @@ describe('Mocked: POST /api/routes/plan', () => {
     expect(response.body.options[0].legs.flatMap((leg: { from: { label: string }; to: { label: string } }) =>
       [leg.from.label, leg.to.label])).not.toContain('Transit connection');
     expect(decodePolyline(response.body.options[0].legs[0].polyline as string)).toHaveLength(9);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   // Mocked behavior: Google returns a driving route whose steps carry turn-by-turn instructions,
@@ -851,9 +875,7 @@ describe('Mocked: POST /api/routes/plan', () => {
   test('Returns turn-by-turn steps for walk legs only', async () => {
     const walk = (instructions: string) => ({ ...step('WALK', 120), navigationInstruction: { maneuver: 'STRAIGHT', instructions } });
     const ride = { ...step('TRANSIT', 960), navigationInstruction: { instructions: 'Bus towards Downtown' } };
-    jest.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(googleSays(MATRIX))
-      .mockResolvedValueOnce(googleSays(transitRoute([walk('Head north'), walk('Walk to the stop'), ride])));
+    jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(googleSays(transitRoute([walk('Head north'), walk('Walk to the stop'), ride])));
 
     const response = await submitPlan();
 
@@ -905,8 +927,8 @@ describe('Mocked: POST /api/routes/plan', () => {
   // Input: valid session for a user whose saved max walk is 5 minutes, transit only
   // Expected status code: 200
   // Expected behavior: the planner asks Google for alternative routes, skips the first route because of its walk and
-  //                    the second because it can't be parsed, and picks the shortest of the rest
-  // Expected output: one option riding the R4
+  //                    the second because it can't be parsed, and offers the rest, earliest arrival first
+  // Expected output: the R4 as Fastest, then the slower bus as an Alternative (no fewer transfers or less walking)
   test('Uses a transit alternative when the first route walks too far', async () => {
     const fetchMock = fakeGoogle(
       (_mode, origins, destinations) => matrixOf(origins, destinations, () => 1200),
@@ -924,10 +946,12 @@ describe('Mocked: POST /api/routes/plan', () => {
     const response = await request(createApp()).post('/api/routes/plan').set('Authorization', bearer(token)).send(BODY);
 
     expect(response.status).toBe(200);
-    expect(response.body.options).toHaveLength(1);
+    expect(response.body.options).toHaveLength(2);
     expect(response.body.options[0].totalDurationSeconds).toBe(1320);
-    expect(response.body.options[0].legs.flatMap((leg: { transitLines: { shortName: string }[] }) =>
-      leg.transitLines.map((line) => line.shortName))).toStrictEqual(['R4']);
+    expect(response.body.options.map((option: { label: string; legs: { transitLines: { shortName: string }[] }[] }) => [
+      option.label,
+      option.legs.flatMap((leg) => leg.transitLines.map((line) => line.shortName)),
+    ])).toStrictEqual([['FASTEST', ['R4']], ['ALTERNATIVE', ['9']]]);
     const detailRequests = fetchMock.mock.calls.map(([, init]) => googleRequest(init)).filter((body) => body.origins === undefined);
     expect(detailRequests.map((body) => body.computeAlternativeRoutes)).toStrictEqual([true]);
   });
@@ -1054,25 +1078,24 @@ describe('Mocked: POST /api/routes/plan', () => {
     ]);
   });
 
-  // Mocked behavior: Google fails the first matrix request and succeeds on retry
+  // Mocked behavior: Google fails the detailed request and succeeds on retry
   // Input: a valid transit-only plan
   // Expected status code: 200
-  // Expected behavior: exactly one retry occurs before the detail request
+  // Expected behavior: exactly one retry occurs
   // Expected output: a successful route response
   test('Retries a transient Google error once', async () => {
     const fetchMock = jest.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(googleSays({}, 503))
-      .mockResolvedValueOnce(googleSays(MATRIX))
       .mockResolvedValueOnce(googleSays(DETAIL));
 
     const response = await submitPlan();
 
     expect(response.status).toBe(200);
     expectEveryLegHasDecodedGeometry(response);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  // Mocked behavior: Google fails both attempts to fetch a matrix
+  // Mocked behavior: Google fails both attempts to fetch the detailed route
   // Input: a valid transit-only plan
   // Expected status code: 503
   // Expected behavior: stop after one retry
@@ -1106,10 +1129,10 @@ describe('Mocked: POST /api/routes/plan', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  // Mocked behavior: the matrix has no route element
+  // Mocked behavior: the detailed request finds no route
   // Input: a valid transit-only plan in an unreachable area
   // Expected status code: 200
-  // Expected behavior: omit the candidate and do not request route details
+  // Expected behavior: no options, after the one request
   // Expected output: { options: [], warnings: [] }
   test('Returns an empty options list when Google finds no route', async () => {
     const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(googleSays([]));
@@ -1121,16 +1144,13 @@ describe('Mocked: POST /api/routes/plan', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  // Mocked behavior: the matrix finds a route but the detailed route response is empty, as Google sends when it
-  //                  finds no route
+  // Mocked behavior: the detailed response has a route without geometry
   // Input: a valid transit-only plan
   // Expected status code: 200
   // Expected behavior: omit the route when geometry/details cannot be retrieved
   // Expected output: { options: [], warnings: [] }
-  test('Returns no options when a screened route has no detailed result', async () => {
-    jest.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(googleSays(MATRIX))
-      .mockResolvedValueOnce(googleSays({}));
+  test('Returns no options when the detailed route has no geometry', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(googleSays({ routes: [{ duration: '900s' }] }));
 
     const response = await submitPlan();
 
@@ -1362,14 +1382,282 @@ describe('Mocked: POST /api/routes/plan', () => {
         stopDetails: { departureStop: { name: 'Waterfront' }, arrivalStop: { name: arrivalStop }, stopCount: 10 },
       },
     };
-    jest.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(googleSays(MATRIX))
-      .mockResolvedValueOnce(googleSays(transitRoute([skyTrain])));
+    jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(googleSays(transitRoute([skyTrain])));
     const { token } = await createSignedInUser({ transit });
 
     const response = await request(createApp()).post('/api/routes/plan').set('Authorization', bearer(token)).send(BODY);
 
     expect(response.status).toBe(200);
     expect(response.body.options[0].costBreakdown.fareCents).toBe(fareCents);
+  });
+});
+// ---- transit-only alternatives, transfer stops from the plain transit route, and bikes aboard ----
+
+interface At { lat: number; lng: number }
+
+// one Google step from [from] to [to]: a walk, a bike ride or a ride on [line], with timetable [times] when given
+function placedStep(
+  mode: 'WALK' | 'TRANSIT' | 'BICYCLE',
+  seconds: number,
+  from: At,
+  to: At,
+  line?: { name: string; nameShort?: string; headsign?: string; from?: string; to?: string },
+  times?: { departureTime: string; arrivalTime: string },
+): object {
+  return {
+    travelMode: mode,
+    staticDuration: `${seconds}s`,
+    distanceMeters: seconds * (mode === 'TRANSIT' ? 8 : 2),
+    polyline: { encodedPolyline: ROUTE_POLYLINE },
+    startLocation: { latLng: { latitude: from.lat, longitude: from.lng } },
+    endLocation: { latLng: { latitude: to.lat, longitude: to.lng } },
+    ...(mode === 'TRANSIT' && line !== undefined
+      ? {
+        transitDetails: {
+          headsign: line.headsign ?? 'Downtown',
+          stopDetails: {
+            departureStop: { name: line.from ?? `${line.name} stop`, location: { latLng: { latitude: from.lat, longitude: from.lng } } },
+            arrivalStop: { name: line.to ?? 'Last stop', location: { latLng: { latitude: to.lat, longitude: to.lng } } },
+            stopCount: 5,
+            ...times,
+          },
+          transitLine: { name: line.name, nameShort: line.nameShort, color: '#0060A9', vehicle: { name: 'Bus', type: 'BUS' } },
+        },
+      }
+      : {}),
+  };
+}
+
+// a Google route of [steps], its duration their sum
+function routeOf(steps: object[]): object {
+  const seconds = steps.reduce((total: number, item) => total + Number.parseInt(String((item as { staticDuration: string }).staticDuration), 10), 0);
+  return { duration: `${seconds}s`, distanceMeters: seconds * 4, polyline: { encodedPolyline: ROUTE_POLYLINE }, legs: [{ steps }] };
+}
+
+// "HH:MM" on 2026-11-30 (a Monday) in B.C. time (UTC-7), as Google's timestamps
+function bcTime(clock: string): string {
+  const [hours = 0, minutes = 0] = clock.split(':').map(Number);
+  return new Date(Date.parse('2026-11-30T00:00:00Z') + ((hours + 7) * 60 + minutes) * 60_000).toISOString();
+}
+
+const same = (a: number | undefined, b: number): boolean => a !== undefined && Math.abs(a - b) < 1e-6;
+
+// answers matrix calls with [matrix] per pair of places (null: no route) and detail calls with [details]
+function fakeGoogleAt(
+  matrix: (mode: string, from: At, to: At) => { seconds: number; meters: number } | null,
+  details: (mode: string, from: At, to: At) => object,
+): jest.SpiedFunction<typeof fetch> {
+  const at = (place: { location?: { latLng?: { latitude?: number; longitude?: number } } } | undefined): At => ({
+    lat: place?.location?.latLng?.latitude ?? 0,
+    lng: place?.location?.latLng?.longitude ?? 0,
+  });
+  return jest.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
+    const body = JSON.parse(String(init?.body)) as {
+      travelMode: string;
+      origins?: { waypoint: { location: { latLng: { latitude: number; longitude: number } } } }[];
+      destinations?: { waypoint: { location: { latLng: { latitude: number; longitude: number } } } }[];
+      origin?: { location: { latLng: { latitude: number; longitude: number } } };
+      destination?: { location: { latLng: { latitude: number; longitude: number } } };
+    };
+    if (body.origins !== undefined) {
+      const elements = body.origins.flatMap((origin, originIndex) => (body.destinations ?? []).flatMap((destination, destinationIndex) => {
+        const answer = matrix(body.travelMode, at(origin.waypoint), at(destination.waypoint));
+        return answer === null ? [] : [{
+          originIndex, destinationIndex, duration: `${answer.seconds}s`, distanceMeters: answer.meters, condition: 'ROUTE_EXISTS',
+        }];
+      }));
+      return Promise.resolve(googleSays(elements));
+    }
+    return Promise.resolve(googleSays(details(body.travelMode, at(body.origin), at(body.destination))));
+  });
+}
+
+describe('Mocked: POST /api/routes/plan transit-only alternatives', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  });
+
+  // Mocked behavior: Google offers four transit routes, timetabled. The shortest ride leaves latest and arrives
+  //                  08:55; one arrives 08:40 with two buses; one arrives 08:45 on one bus; one walks 15 min
+  // Input: valid session with a 10 min max walk, transit only, leave now
+  // Expected status code: 200
+  // Expected behavior: one detailed request; the long walk is dropped and logged; the rest are ordered by arrival
+  // Expected output: Fastest (08:40, two vehicles and a 2 min walk), Fewer transfers (08:45, one bus), Less walking
+  //                  (08:55, no walk); and a log line per route
+  test('Returns up to three transit routes ordered by real arrival, each labelled', async () => {
+    const a = { lat: 49.2606, lng: -123.246 };
+    const b = { lat: 49.27, lng: -123.2 };
+    const c = { lat: 49.2827, lng: -123.1207 };
+    const routes = [
+      routeOf([placedStep('TRANSIT', 1500, a, c, { name: 'Express', nameShort: '44' }, { departureTime: bcTime('08:30'), arrivalTime: bcTime('08:55') })]),
+      routeOf([
+        placedStep('TRANSIT', 900, a, b, { name: 'B-Line', nameShort: '99' }, { departureTime: bcTime('08:00'), arrivalTime: bcTime('08:15') }),
+        placedStep('WALK', 120, b, b),
+        placedStep('TRANSIT', 1200, b, c, { name: 'Canada Line' }, { departureTime: bcTime('08:20'), arrivalTime: bcTime('08:40') }),
+      ]),
+      routeOf([placedStep('TRANSIT', 2400, a, c, { name: '4th Ave', nameShort: '4' }, { departureTime: bcTime('08:05'), arrivalTime: bcTime('08:45') })]),
+      routeOf([placedStep('WALK', 900, a, b), placedStep('TRANSIT', 600, b, c, { name: 'Walker', nameShort: '25' }, { departureTime: bcTime('08:15'), arrivalTime: bcTime('08:25') })]),
+    ];
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(googleSays({ routes }));
+    const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    const response = await submitPlan();
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(response.body.options.map((option: { label: string; arriveAt: string; legs: { transitLines: { shortName: string; name: string }[] }[] }) => [
+      option.label,
+      option.arriveAt,
+      option.legs.flatMap((leg) => leg.transitLines.map((line) => line.shortName || line.name)),
+    ])).toStrictEqual([
+      ['FASTEST', bcTime('08:40'), ['99', 'Canada Line']],
+      ['FEWER_TRANSFERS', bcTime('08:45'), ['4']],
+      ['LESS_WALKING', bcTime('08:55'), ['44']],
+    ]);
+    const alternatives = info.mock.calls.map(([line]) => String(line)).filter((line) => line.startsWith('Planner alternative transit'));
+    expect(alternatives).toHaveLength(4);
+    expect(alternatives.find((line) => line.includes(': 25 ·'))).toContain('dropped: walk 15 min > max 10 min');
+    expect(alternatives.find((line) => line.includes(': 99 › Canada Line ·'))).toContain('08:00→08:40 · ');
+    expect(info.mock.calls.map(([line]) => String(line)).find((line) => line.startsWith('Planner usage:')))
+      .toBe('Planner usage: modes TRANSIT, 0 Route Matrix calls (0 elements), 1 route-detail calls (0 reused), 3 options');
+  });
+});
+
+describe('Mocked: POST /api/routes/plan bike transfers at transit stops', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  });
+
+  const frenchSt = { label: '8315 French St', lat: 49.2112, lng: -123.1352, placeId: null };
+  const ubc = { label: 'UBC', lat: 49.2606, lng: -123.246, placeId: null };
+  const stop49 = { lat: 49.2135, lng: -123.1352 };
+  const r4Stop = { lat: 49.234391, lng: -123.139167 };
+  const ubcExchange = { lat: 49.2672, lng: -123.2475 };
+
+  // Mocked behavior: the plain transit route walks to the 49, rides it to 41st Ave, walks to the R4 and rides it to
+  //                  UBC. Biking to the R4 stop takes 10 min, to the 49's stop 2 min, the whole way 60 min; seeded
+  //                  stations are 15 min away by bike and 67 min from UBC by transit
+  // Input: valid session, Bike and Transit, 8315 French St to UBC, leave now
+  // Expected status code: 200
+  // Expected behavior: the R4 stop is a transfer point, timed from the plain route's timetable (so it is never an
+  //                    origin of a Route Matrix transit call), and its bike → R4 trip is the fastest
+  // Expected output: Fastest bikes to "Westbound W 41 Ave @ Granville St", then rides the R4
+  test('Bikes straight to the R4 stop on 41st Ave instead of a SkyTrain station', async () => {
+    const plain = routeOf([
+      placedStep('WALK', 300, frenchSt, stop49),
+      placedStep('TRANSIT', 600, stop49, r4Stop, { name: '49 Metrotown/UBC', nameShort: '49', from: 'SW Marine Dr @ French St', to: 'W 41 Ave @ Granville St' },
+        { departureTime: bcTime('08:05'), arrivalTime: bcTime('08:15') }),
+      placedStep('WALK', 120, r4Stop, r4Stop),
+      placedStep('TRANSIT', 1200, r4Stop, ubcExchange, { name: 'R4 41st Ave', nameShort: 'R4', from: 'Westbound W 41 Ave @ Granville St', to: 'UBC Exchange' },
+        { departureTime: bcTime('08:20'), arrivalTime: bcTime('08:40') }),
+      placedStep('WALK', 180, ubcExchange, ubc),
+    ]);
+    const bike = (from: At, to: At): { seconds: number; meters: number } => {
+      if (same(from.lat, frenchSt.lat) && same(to.lat, ubc.lat)) return { seconds: 3600, meters: 12_000 };
+      if (same(from.lat, frenchSt.lat) && same(to.lat, r4Stop.lat)) return { seconds: 600, meters: 2600 };
+      if (same(from.lat, frenchSt.lat) && same(to.lat, stop49.lat)) return { seconds: 120, meters: 300 };
+      if (same(from.lat, frenchSt.lat)) return { seconds: 900, meters: 3000 };
+      return { seconds: 120, meters: 500 };
+    };
+    const fetchMock = fakeGoogleAt(
+      (mode, from, to) => (mode === 'BICYCLE' ? bike(from, to) : { seconds: 4000, meters: 15_000 }),
+      (mode, from, to) => {
+        if (mode === 'BICYCLE') {
+          const { seconds, meters } = bike(from, to);
+          return bicycleDetails(seconds, meters);
+        }
+        if (same(from.lat, frenchSt.lat) && same(to.lat, ubc.lat)) return { routes: [plain] };
+        if (same(from.lat, r4Stop.lat)) {
+          return { routes: [routeOf([
+            placedStep('TRANSIT', 1200, r4Stop, ubcExchange, { name: 'R4 41st Ave', nameShort: 'R4', from: 'Westbound W 41 Ave @ Granville St', to: 'UBC Exchange' }),
+            placedStep('WALK', 180, ubcExchange, ubc),
+          ])] };
+        }
+        return { routes: [routeOf([placedStep('TRANSIT', 4000, from, to, { name: 'Slow', nameShort: '1' })])] };
+      },
+    );
+    const { token } = await createSignedInUser({ transit: { fareType: 'ADULT_STORED_VALUE', monthlyPassZones: null } });
+
+    const response = await request(createApp()).post('/api/routes/plan').set('Authorization', bearer(token))
+      .send({ origin: frenchSt, destination: ubc, arriveBy: null, modes: ['BICYCLE', 'TRANSIT'] });
+
+    expect(response.status).toBe(200);
+    const fastest = response.body.options.find((option: { label: string }) => option.label === 'FASTEST');
+    expect(fastest.transferPoints[0].label).toBe('Westbound W 41 Ave @ Granville St');
+    expect(fastest.legs[0]).toMatchObject({ mode: 'BICYCLE', durationSeconds: 600 });
+    expect(fastest.legs.flatMap((leg: { transitLines: { shortName: string }[] }) => leg.transitLines.map((line) => line.shortName)))
+      .toStrictEqual(['R4']);
+    const transitMatrixOrigins = fetchMock.mock.calls
+      .map(([, init]) => googleRequest(init))
+      .filter((body) => body.origins !== undefined && body.travelMode === 'TRANSIT')
+      .flatMap((body) => latitudes(body.origins));
+    expect(transitMatrixOrigins.some((lat) => same(lat, r4Stop.lat))).toBe(false);
+  });
+
+  // a trip whose plain transit route walks 15 min to a train, rides it 20 min, and walks 15 min more; biking either
+  // walk takes 5 min, and seeded stations are slow. [line] and [headsign] say which train it is
+  async function planBikeAboard(line: string, headsign: string): Promise<request.Response> {
+    const origin = { label: 'Home', lat: 49.25, lng: -123.0, placeId: null };
+    const destination = { label: 'Work', lat: 49.25, lng: -123.12, placeId: null };
+    const board = { lat: 49.25, lng: -123.012 };
+    const alight = { lat: 49.25, lng: -123.108 };
+    const train = { name: line, headsign, from: 'Board Station', to: 'Alight Station' };
+    const plain = routeOf([
+      placedStep('WALK', 900, origin, board),
+      placedStep('TRANSIT', 1200, board, alight, train, { departureTime: bcTime('08:10'), arrivalTime: bcTime('08:30') }),
+      placedStep('WALK', 900, alight, destination),
+    ]);
+    const bike = (from: At, to: At): { seconds: number; meters: number } => {
+      if (same(from.lat, origin.lat) && same(from.lng, origin.lng) && same(to.lng, destination.lng)) return { seconds: 4000, meters: 60_000 };
+      const near = [board, alight].some((stop) => (same(from.lng, stop.lng) || same(to.lng, stop.lng)));
+      return near ? { seconds: 300, meters: 1000 } : { seconds: 900, meters: 4000 };
+    };
+    fakeGoogleAt(
+      (mode, from, to) => (mode === 'BICYCLE' ? bike(from, to) : { seconds: 5000, meters: 15_000 }),
+      (mode, from, to) => {
+        if (mode === 'BICYCLE') {
+          const { seconds, meters } = bike(from, to);
+          return bicycleDetails(seconds, meters);
+        }
+        if (same(from.lng, origin.lng) && same(to.lng, destination.lng)) return { routes: [plain] };
+        if (same(from.lng, board.lng) && same(to.lng, alight.lng)) return { routes: [routeOf([placedStep('TRANSIT', 1200, board, alight, train)])] };
+        return { routes: [routeOf([placedStep('TRANSIT', 5000, from, to, { name: 'Slow', nameShort: '1' })])] };
+      },
+    );
+    const { token } = await createSignedInUser({ transit: { fareType: 'ADULT_STORED_VALUE', monthlyPassZones: null } });
+    return request(createApp()).post('/api/routes/plan').set('Authorization', bearer(token))
+      .send({ origin, destination, arriveBy: null, modes: ['BICYCLE', 'TRANSIT'] });
+  }
+
+  const modes = (option: { legs: { mode: string }[] }): string[] => option.legs.map((leg) => leg.mode);
+
+  // Mocked behavior: see planBikeAboard, on the Canada Line
+  // Input: valid session, Bike and Transit, leave now
+  // Expected status code: 200
+  // Expected behavior: biking both ends with the bike aboard beats walking either one, so it's offered
+  // Expected output: a bike → transit → bike option (it arrives first for the same fare, so it's Cheapest), with
+  //                  both stops as transfer points and both handoff buffers in its time
+  test('Offers bringing the bike aboard, biking both ends', async () => {
+    const response = await planBikeAboard('Canada Line', 'Waterfront');
+
+    expect(response.status).toBe(200);
+    const aboard = response.body.options.find((option: { legs: { mode: string }[] }) =>
+      modes(option).join() === 'BICYCLE,TRANSIT,BICYCLE');
+    expect(aboard).toMatchObject({ label: 'CHEAPEST' });
+    expect(aboard.transferPoints.map((place: { label: string }) => place.label)).toStrictEqual(['Board Station', 'Alight Station']);
+    expect(aboard.totalDurationSeconds).toBe(300 + 1200 + 300 + env.bikeToTransitBufferSeconds + env.transitToBikeBufferSeconds);
+  });
+
+  // Mocked behavior: see planBikeAboard, on a westbound Expo Line train at 08:10–08:30 on a weekday
+  // Input: valid session, Bike and Transit, leave now
+  // Expected status code: 200
+  // Expected behavior: TransLink bans bikes on that train, so no option carries the bike aboard
+  // Expected output: no bike → transit → bike option
+  test('Leaves out bringing the bike aboard a westbound Expo Line train in the morning rush', async () => {
+    const response = await planBikeAboard('Expo Line', 'Waterfront');
+
+    expect(response.status).toBe(200);
+    expect(response.body.options.length).toBeGreaterThan(0);
+    expect(response.body.options.map(modes)).not.toContainEqual(['BICYCLE', 'TRANSIT', 'BICYCLE']);
   });
 });
