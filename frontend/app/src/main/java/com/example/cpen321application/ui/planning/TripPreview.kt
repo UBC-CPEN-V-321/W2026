@@ -307,6 +307,7 @@ private fun Summary(route: RouteOption, arriveBy: Instant?, label: String?) {
         )
         costSplitText(route)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         savingsText(route)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF188038), fontWeight = FontWeight.Medium) }
+        bikeOnTransitNote(route)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 

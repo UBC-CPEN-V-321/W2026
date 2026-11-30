@@ -219,7 +219,7 @@ private fun RouteList(planner: PlanningViewModel, onFirstHeight: (Int) -> Unit) 
     val first = Modifier.onSizeChanged { onFirstHeight(it.height) }
     when {
         planner.status == PlanStatus.NEEDS_ORIGIN -> Message("Choose a start point to see routes.", first)
-        planner.status == PlanStatus.NO_ROUTES -> Message(noRoutesText(planner.modes, planner.maxWalkMinutes), first)
+        planner.status == PlanStatus.NO_ROUTES -> Message(noRoutesText(planner.modes, planner.maxWalkMinutes, planner.warnings), first)
         planner.status == PlanStatus.FAILED -> Row(
             first.padding(16.dp).fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -231,7 +231,8 @@ private fun RouteList(planner: PlanningViewModel, onFirstHeight: (Int) -> Unit) 
         else -> Column {
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             LazyColumn(Modifier.heightIn(max = LIST_MAX_HEIGHT).alpha(if (loading) LOADING_ALPHA else 1f)) {
-                itemsIndexed(planner.options, key = { _, route -> route.label }) { index, route ->
+                // keyed by place in the list, since a transit-only plan can repeat a label (two Alternatives)
+                itemsIndexed(planner.options, key = { index, _ -> index }) { index, route ->
                     Column(if (index == 0) first else Modifier) {
                         RouteRow(route, planner.arriveBy, isSelected = index == planner.selectedIndex) { planner.select(index) }
                         HorizontalDivider()

@@ -105,4 +105,24 @@ class PreviewGeometryTest {
         assertEquals(transit.from.location, bicycleMarkerLocation(mixed, 0))
         assertEquals(transit.to.location, bicycleMarkerLocation(mixed, 2))
     }
+
+    @Test
+    fun bicycleMarkerSkipsAWalkToFindTheTransitHandoff() = runTest {
+        val request = PlanRequest(
+            origin = PlanPlace("Origin", LatLng(49.0, -123.0)),
+            destination = PlanPlace("Destination", LatLng(49.1, -123.1)),
+            arriveBy = null,
+            modes = setOf(TripMode.DRIVE, TripMode.TRANSIT),
+        )
+        val route = FakePlannerApi(delayMs = 0, clock = { Instant.EPOCH }).planTrip("token", request).options
+            .first { it.legs.any { leg -> leg.mode == TripMode.TRANSIT } }
+        val transit = route.legs.first { it.mode == TripMode.TRANSIT }
+        val rack = PlanPlace("Bike racks", LatLng(49.05, -123.05))
+        val bicycle = route.legs.first().copy(mode = TripMode.BICYCLE, to = rack)
+        val walk = route.legs.first().copy(mode = TripMode.WALK, from = rack, to = transit.from)
+        val mixed = route.copy(legs = listOf(bicycle, walk, transit))
+
+        assertEquals(rack.location, bicycleMarkerLocation(mixed, 0)) // not the trip's origin
+        assertEquals(null, bicycleMarkerLocation(mixed, 1)) // a walk has no bike icon
+    }
 }

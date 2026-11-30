@@ -9,7 +9,10 @@ import com.example.cpen321application.data.RouteOption
 import com.example.cpen321application.data.TripMode
 import com.example.cpen321application.ui.planning.RowKind
 import com.example.cpen321application.data.TransitLine
+import com.example.cpen321application.ui.planning.BIKE_SPACE_NOTE
 import com.example.cpen321application.ui.planning.arrivalSummaryText
+import com.example.cpen321application.ui.planning.bikeOnTransitNote
+import com.example.cpen321application.ui.planning.carriesBikeOnTransit
 import com.example.cpen321application.ui.planning.boardDetail
 import com.example.cpen321application.ui.planning.costSplitText
 import com.example.cpen321application.ui.planning.kmText
@@ -129,6 +132,71 @@ class PreviewFormatTest {
         assertEquals("Get off at Waterfront Station", rows[2].title)
         assertEquals("Pick up bike at Waterfront Station", rows[3].title)
         assertEquals("Bike to UBC", rows[4].title)
+    }
+
+    // a walk leg from [from] to [to], as the Planner leaves one between a bike and a stop
+    private fun walk(from: PlanPlace, to: PlanPlace) = route(RouteLabel.BALANCED).legs.first().copy(
+        mode = TripMode.WALK, from = from, to = to, durationSeconds = 120, distanceMeters = 150, transitLines = emptyList(),
+    )
+
+    @Test
+    fun aWalkBetweenTheBikeAndTheStopStillLocksTheBikeWhereTheRideEnds() {
+        val balanced = route(RouteLabel.BALANCED)
+        val transit = balanced.legs.first { it.mode == TripMode.TRANSIT }
+        val rack = PlanPlace("Bike racks", LatLng(49.27, -123.2))
+        val bike = balanced.legs.first().copy(mode = TripMode.BICYCLE, to = rack, durationSeconds = 600)
+        val rows = timelineRows(balanced.copy(legs = listOf(bike, walk(rack, transit.from), transit)), arriveBy = null, zone = ZONE)
+
+        assertEquals(
+            listOf(RowKind.LEAVE, RowKind.BICYCLE, RowKind.BICYCLE_TRANSFER, RowKind.WALK, RowKind.BOARD, RowKind.ALIGHT, RowKind.ARRIVE),
+            rows.map { it.kind },
+        )
+        assertEquals("Lock bike at Bike racks", rows[2].title)
+        assertEquals(rack.location, rows[2].at)
+    }
+
+    @Test
+    fun aWalkBetweenTheStopAndTheBikePicksTheBikeUpWhereItWasLocked() {
+        val balanced = route(RouteLabel.BALANCED)
+        val transit = balanced.legs.first { it.mode == TripMode.TRANSIT }
+        val rack = PlanPlace("Bike racks", LatLng(49.28, -123.11))
+        val bike = balanced.legs.last().copy(mode = TripMode.BICYCLE, from = rack, durationSeconds = 600)
+        val rows = timelineRows(balanced.copy(legs = listOf(transit, walk(transit.to, rack), bike)), arriveBy = null, zone = ZONE)
+
+        assertEquals(
+            listOf(RowKind.LEAVE, RowKind.BOARD, RowKind.ALIGHT, RowKind.BICYCLE_TRANSFER, RowKind.WALK, RowKind.BICYCLE, RowKind.ARRIVE),
+            rows.map { it.kind },
+        )
+        assertEquals("Pick up bike at Bike racks", rows[3].title)
+        assertEquals(rack.location, rows[3].at)
+    }
+
+    @Test
+    fun aBikeBroughtOnTransitIsPutOnTheRackAndTakenOffInsteadOfLocked() {
+        val balanced = route(RouteLabel.BALANCED)
+        val transit = balanced.legs.first { it.mode == TripMode.TRANSIT }
+        val before = balanced.legs.first().copy(mode = TripMode.BICYCLE, to = transit.from)
+        val after = balanced.legs.last().copy(mode = TripMode.BICYCLE, from = transit.to)
+        val aboard = balanced.copy(legs = listOf(before, transit, after))
+        val titles = timelineRows(aboard, arriveBy = null, zone = ZONE).map { it.title }
+
+        assertTrue(carriesBikeOnTransit(aboard))
+        assertTrue(titles.contains("Put bike on rack / bring bike aboard at ${transit.from.label}"))
+        assertTrue(titles.contains("Take bike off at ${transit.to.label}"))
+        assertTrue(titles.none { it.startsWith("Lock bike") || it.startsWith("Pick up bike") })
+        assertEquals(BIKE_SPACE_NOTE, bikeOnTransitNote(aboard))
+    }
+
+    @Test
+    fun onlyABikeOnBothSidesOfTransitComesAlong() {
+        val balanced = route(RouteLabel.BALANCED)
+        val transit = balanced.legs.first { it.mode == TripMode.TRANSIT }
+        val bike = balanced.legs.first().copy(mode = TripMode.BICYCLE, to = transit.from)
+        val locked = balanced.copy(legs = listOf(bike, transit))
+
+        assertTrue(!carriesBikeOnTransit(locked))
+        assertNull(bikeOnTransitNote(locked))
+        assertNull(bikeOnTransitNote(balanced))
     }
 
     @Test

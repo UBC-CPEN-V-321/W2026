@@ -14,6 +14,27 @@ import java.time.ZoneId
 
 private const val METRES_PER_KM = 1000.0
 
+/** The leg after [index] that isn't a walk, skipping the walks between (e.g. bike → walk → transit), or `null`. */
+fun nextRide(legs: List<PlanLeg>, index: Int): PlanLeg? = legs.drop(index + 1).firstOrNull { it.mode != TripMode.WALK }
+
+/**
+ * Whether the bike comes along on transit: a bike leg both before and after a transit leg, so it rides the bus rack
+ * or the train instead of being locked at the stop. Worked out from the legs, so saved trips show it too.
+ */
+fun carriesBikeOnTransit(route: RouteOption): Boolean {
+    val firstBike = route.legs.indexOfFirst { it.mode == TripMode.BICYCLE }
+    val lastBike = route.legs.indexOfLast { it.mode == TripMode.BICYCLE }
+    return firstBike in 0 until lastBike && route.legs.subList(firstBike, lastBike).any { it.mode == TripMode.TRANSIT }
+}
+
+/**
+ * The note for a trip that brings the bike on transit: TransLink doesn't promise space for it
+ * (https://www.translink.ca/rider-guide/bike-and-ride-on-transit/bikes-on-transit, checked 2026-11-29). `null` otherwise.
+ */
+fun bikeOnTransitNote(route: RouteOption): String? = if (carriesBikeOnTransit(route)) BIKE_SPACE_NOTE else null
+
+const val BIKE_SPACE_NOTE = "Bike space isn't guaranteed: bus racks hold 2 bikes, and SkyTrain and SeaBus limit bikes at busy times."
+
 /** What kind of step a timeline row is, which sets its icon. */
 enum class RowKind { LEAVE, DRIVE, BICYCLE, BICYCLE_TRANSFER, PARK, WALK, BOARD, ALIGHT, ARRIVE }
 
@@ -35,11 +56,14 @@ data class TimelineRow(
 
 /**
  * The trip top to bottom: leave, each leg (drive, park, walk, board, get off), arrive.
- * A park row follows a drive that hands off to another mode.
+ * A park row follows a drive that hands off to another mode. Where a bike meets transit (walks between skipped),
+ * a row says what happens to it: locked and picked up again, or, when it comes along ([carriesBikeOnTransit]),
+ * put on the rack or brought aboard and taken off.
  */
 fun timelineRows(route: RouteOption, arriveBy: Instant?, zone: ZoneId = ZoneId.systemDefault()): List<TimelineRow> {
     val legs = route.legs
     if (legs.isEmpty()) return emptyList()
+    val bikeAboard = carriesBikeOnTransit(route)
     val rows = mutableListOf(
         TimelineRow(RowKind.LEAVE, "Leave ${legs.first().from.label}", null, clockText(route.leaveAt, zone), legs.first().from.location),
     )
@@ -62,8 +86,9 @@ fun timelineRows(route: RouteOption, arriveBy: Instant?, zone: ZoneId = ZoneId.s
                     leg.from.location,
                     endAt = leg.to.location,
                 )
-                if (legs.getOrNull(i + 1)?.mode == TripMode.TRANSIT) {
-                    rows += TimelineRow(RowKind.BICYCLE_TRANSFER, "Lock bike at ${leg.to.label}", null, clockText(leg.arriveAt, zone), leg.to.location)
+                if (nextRide(legs, i)?.mode == TripMode.TRANSIT) {
+                    val title = if (bikeAboard) "Put bike on rack / bring bike aboard at ${leg.to.label}" else "Lock bike at ${leg.to.label}"
+                    rows += TimelineRow(RowKind.BICYCLE_TRANSFER, title, null, clockText(leg.arriveAt, zone), leg.to.location)
                 }
             }
             TripMode.WALK -> {
@@ -88,14 +113,13 @@ fun timelineRows(route: RouteOption, arriveBy: Instant?, zone: ZoneId = ZoneId.s
                     leg.to.location,
                     line?.colour,
                 )
-                if (legs.getOrNull(i + 1)?.mode == TripMode.BICYCLE) {
-                    rows += TimelineRow(
-                        RowKind.BICYCLE_TRANSFER,
-                        "Pick up bike at ${leg.to.label}",
-                        null,
-                        clockText(leg.arriveAt, zone),
-                        leg.to.location,
-                    )
+                val bike = nextRide(legs, i)?.takeIf { it.mode == TripMode.BICYCLE }
+                if (bike != null && bikeAboard) {
+                    // off the bus or train where this ride ends
+                    rows += TimelineRow(RowKind.BICYCLE_TRANSFER, "Take bike off at ${leg.to.label}", null, clockText(leg.arriveAt, zone), leg.to.location)
+                } else if (bike != null) {
+                    // where it was locked, which a walk may separate from the stop
+                    rows += TimelineRow(RowKind.BICYCLE_TRANSFER, "Pick up bike at ${bike.from.label}", null, clockText(bike.departAt, zone), bike.from.location)
                 }
             }
         }

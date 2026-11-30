@@ -17,11 +17,18 @@ import org.json.JSONObject
 /** How a leg is travelled. Planning supports [DRIVE], [TRANSIT] and [BICYCLE]; legs can also be [WALK]. */
 enum class TripMode { DRIVE, TRANSIT, BICYCLE, WALK }
 
-/** Which of the 3 routes this is. */
-enum class RouteLabel { CHEAPEST, FASTEST, BALANCED }
+/**
+ * What a route is called. Mixed-mode plans are [CHEAPEST], [FASTEST] and [BALANCED]. A transit-only plan calls its
+ * earliest arrival [FASTEST] and names the others by what sets them apart: [FEWER_TRANSFERS], [LESS_WALKING], or
+ * [ALTERNATIVE] when nothing does.
+ */
+enum class RouteLabel { CHEAPEST, FASTEST, BALANCED, FEWER_TRANSFERS, LESS_WALKING, ALTERNATIVE }
 
-/** Something the user should fix for better results. Shown as a banner, never instead of routes. */
-enum class PlanWarning { NO_PARKING_SPOTS, GAS_PRICE_MISSING, VEHICLE_MISSING }
+/**
+ * Something the user should fix for better results. Shown as a banner, never instead of routes, except
+ * [BICYCLE_TOO_FAR]: a bike-only plan found no ride within the bike limit, so its message replaces "No routes found".
+ */
+enum class PlanWarning { NO_PARKING_SPOTS, GAS_PRICE_MISSING, VEHICLE_MISSING, BICYCLE_TOO_FAR }
 
 /** A place on a trip, in the backend's `{ label, lat, lng, placeId }` shape. */
 data class PlanPlace(val label: String, val location: LatLng, val placeId: String? = null)
@@ -121,7 +128,7 @@ data class RouteOption(
     val legs: List<PlanLeg>,
 )
 
-/** The Planner's answer: up to 3 routes, ordered Cheapest, Fastest, Balanced. */
+/** The Planner's answer: up to 3 routes, Cheapest, Fastest and Balanced, or for transit only, Fastest first. */
 data class TripPlan(val options: List<RouteOption>, val warnings: List<PlanWarning>)
 
 /**
@@ -221,7 +228,7 @@ private fun JSONObject.toLeg(): PlanLeg {
 private fun JSONObject.toRouteOption(): RouteOption {
     val costs = getJSONObject("costBreakdown")
     return RouteOption(
-        label = RouteLabel.valueOf(getString("label")),
+        label = getString("label").let { name -> RouteLabel.entries.find { it.name == name } } ?: RouteLabel.BALANCED, // a newer label
         leaveAt = Instant.parse(getString("leaveAt")),
         arriveAt = Instant.parse(getString("arriveAt")),
         lateByMinutes = getInt("lateByMinutes"),
