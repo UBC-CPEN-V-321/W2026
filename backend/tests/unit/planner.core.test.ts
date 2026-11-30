@@ -1,7 +1,11 @@
 import {
   chainLowerBound,
   chooseRoute,
+  compareRoutes,
   filterChains,
+  labelAlternatives,
+  rankRoutes,
+  scheduleBikeTransitBike,
   pickThree,
   priceChain,
   pruneSpots,
@@ -454,8 +458,14 @@ describe('pruneSpots', () => {
 });
 
 describe('chooseRoute', () => {
+  // a route without times, like a bike route, compared by duration
   const choice = (id: string, durationSeconds: number, longestWalkSeconds: number, lines: number) => ({
-    id, durationSeconds, longestWalkSeconds, transitLines: Array.from({ length: lines }, () => 'line'),
+    id, durationSeconds, longestWalkSeconds, transitLines: Array.from({ length: lines }, () => 'line'), departAt: '', arriveAt: '',
+  });
+  // a timetabled transit route leaving and arriving at "HH:MM" UTC on 2026-11-30
+  const at = (clock: string) => `2026-11-30T${clock}:00.000Z`;
+  const timed = (id: string, depart: string, arrive: string, durationSeconds: number, lines = 1, longestWalkSeconds = 0) => ({
+    ...choice(id, durationSeconds, longestWalkSeconds, lines), departAt: at(depart), arriveAt: at(arrive),
   });
 
   // Input: Google's first route walks 12 minutes, and two alternatives fit a 10-minute max walk
@@ -477,5 +487,124 @@ describe('chooseRoute', () => {
   test('returns null when no route fits', () => {
     expect(chooseRoute([choice('far', 1800, 900, 1)], 600)).toBeNull();
     expect(chooseRoute([], 600)).toBeNull();
+  });
+
+  // Input: leaving now, a short ride that leaves later and arrives 08:50, and a longer one that arrives 08:40
+  // Expected: the earlier arrival, though its ride is longer
+  test('leaving now, picks the earliest arrival rather than the shortest ride', () => {
+    const picked = chooseRoute([timed('short ride', '08:30', '08:50', 1200), timed('arrives first', '08:05', '08:40', 2100)], 600);
+
+    expect(picked?.id).toBe('arrives first');
+  });
+
+  // Input: arrive by 09:00, with routes leaving 08:00, 08:20 (both on time) and 08:40 (arrives 09:05, late)
+  // Expected: the latest departure that is still on time; with only late routes, the earliest arrival
+  test('arriving by a time, picks the latest departure that makes it', () => {
+    const deadline = new Date(at('09:00'));
+    const early = timed('early', '08:00', '08:45', 2700);
+    const latest = timed('latest on time', '08:20', '08:58', 2280);
+    const late = timed('late', '08:40', '09:05', 1500);
+
+    expect(chooseRoute([early, late, latest], 600, deadline)?.id).toBe('latest on time');
+    expect(chooseRoute([timed('later', '08:40', '09:10', 1800), late], 600, deadline)?.id).toBe('late');
+  });
+
+  // Input: one route with times and one without
+  // Expected: compared by duration, since arrival can't be compared
+  test('falls back to duration when a route has no times', () => {
+    expect(compareRoutes(choice('untimed', 600, 0, 0), timed('timed', '08:00', '08:30', 1800), null)).toBeLessThan(0);
+  });
+});
+
+describe('rankRoutes', () => {
+  const route = (id: string, depart: string, arrive: string, longestWalkSeconds = 0, distanceMeters = 1000) => ({
+    id,
+    durationSeconds: (Date.parse(`2026-11-30T${arrive}:00Z`) - Date.parse(`2026-11-30T${depart}:00Z`)) / 1000,
+    longestWalkSeconds,
+    transitLines: [id],
+    departAt: `2026-11-30T${depart}:00.000Z`,
+    arriveAt: `2026-11-30T${arrive}:00.000Z`,
+    distanceMeters,
+  });
+
+  // Input: four routes: one walking too far, one the caller rejects, one a copy of another, and two fine
+  // Expected: the fine ones best first, and each other one dropped with its reason
+  test('keeps the usable routes best first and says why each other was dropped', () => {
+    const fine = route('R4', '08:05', '08:40');
+    const copy = { ...fine };
+    const ranked = rankRoutes(
+      [route('49', '08:00', '08:50'), route('walks', '08:00', '08:30', 900), route('long ride', '08:00', '08:35', 0, 6000), fine, copy],
+      600,
+      null,
+      (candidate) => (candidate.distanceMeters > 5000 ? 'too far' : null),
+    );
+
+    expect(ranked.kept.map(({ id }) => id)).toStrictEqual(['R4', '49']);
+    expect(ranked.dropped.map(({ route: dropped, reason }) => [dropped.id, reason])).toStrictEqual([
+      ['walks', 'walk 15 min > max 10 min'],
+      ['long ride', 'too far'],
+      ['R4', 'same as a route already kept'],
+    ]);
+  });
+});
+
+describe('labelAlternatives', () => {
+  // Input: a fastest route with 2 transfers and 10 min walking, one with 1 transfer, one walking 4 min less
+  // Expected: Fastest, Fewer transfers, Less walking
+  test('names each option by what it does better than Fastest', () => {
+    expect(labelAlternatives([
+      { transfers: 2, walkSeconds: 600 },
+      { transfers: 1, walkSeconds: 700 },
+      { transfers: 2, walkSeconds: 360 },
+    ])).toStrictEqual(['FASTEST', 'FEWER_TRANSFERS', 'LESS_WALKING']);
+  });
+
+  // Input: two options that both have fewer transfers, and one that is no better at anything
+  // Expected: the second takes the next label that fits, and the plain one is an Alternative
+  test('uses each label once while another fits, then falls back to Alternative', () => {
+    expect(labelAlternatives([
+      { transfers: 2, walkSeconds: 600 },
+      { transfers: 0, walkSeconds: 300 },
+      { transfers: 1, walkSeconds: 200 },
+    ])).toStrictEqual(['FASTEST', 'FEWER_TRANSFERS', 'LESS_WALKING']);
+    expect(labelAlternatives([
+      { transfers: 1, walkSeconds: 300 },
+      { transfers: 1, walkSeconds: 290 },
+    ])).toStrictEqual(['FASTEST', 'ALTERNATIVE']);
+    expect(labelAlternatives([])).toStrictEqual([]);
+  });
+});
+
+describe('scheduleBikeTransitBike', () => {
+  const now = new Date('2026-11-30T08:00:00Z');
+  const input = {
+    bikeToSeconds: 600,
+    bikeFromSeconds: 300,
+    transitSeconds: 1800,
+    transitDepartAt: new Date('2026-11-30T08:15:00Z'),
+    transitArriveAt: new Date('2026-11-30T08:45:00Z'),
+    arriveBy: null,
+    now,
+    boardBufferSeconds: 120,
+    alightBufferSeconds: 60,
+  };
+
+  // Input: a bus at 08:15–08:45, a 10 min ride to it and 5 min after it, with 2 and 1 min to load and unload
+  // Expected: leave 08:03, ride 08:03–08:13, ride again 08:46–08:51
+  test('times both rides around the timetabled transit ride', () => {
+    const schedule = scheduleBikeTransitBike(input);
+
+    expect(schedule?.leaveAt.toISOString()).toBe('2026-11-30T08:03:00.000Z');
+    expect(schedule?.bikeArriveAt.toISOString()).toBe('2026-11-30T08:13:00.000Z');
+    expect(schedule?.secondBikeDepartAt.toISOString()).toBe('2026-11-30T08:46:00.000Z');
+    expect(schedule?.arriveAt.toISOString()).toBe('2026-11-30T08:51:00.000Z');
+    expect(schedule?.lateByMinutes).toBe(0);
+  });
+
+  // Input: the same trip with an 08:49 deadline, and a bus leaving too soon to reach
+  // Expected: 2 minutes late; and null when the first ride would have to start before now
+  test('counts lateness against the final arrival and refuses a bus that cannot be reached', () => {
+    expect(scheduleBikeTransitBike({ ...input, arriveBy: new Date('2026-11-30T08:49:00Z') })?.lateByMinutes).toBe(2);
+    expect(scheduleBikeTransitBike({ ...input, transitDepartAt: new Date('2026-11-30T08:05:00Z') })).toBeNull();
   });
 });

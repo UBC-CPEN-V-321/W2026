@@ -1,5 +1,6 @@
 import {
   findBikeStationCandidates,
+  MAX_PRICED_STATIONS,
   rankBikeStationCandidates,
   SEEDED_BIKE_STATIONS,
   type BikeStation,
@@ -118,7 +119,63 @@ describe('rankBikeStationCandidates', () => {
   });
 });
 
+describe('rankBikeStationCandidates behind the origin', () => {
+  // Input: a 11 km journey east, with a stop 500 m west of the origin and one 2 km west of it
+  // Expected: the stop a few blocks the "wrong" way is still tried; the one 2 km back isn't
+  test('keeps stops up to 1 km behind the origin', () => {
+    const ranked = rankBikeStationCandidates(
+      { origin, destination, bikeLegEndpoint: 'ORIGIN' },
+      [station('just behind', 0, -0.0045), station('far behind', 0, -0.018)],
+      5000,
+      5,
+    );
+
+    expect(ranked.map(({ id }) => id)).toEqual(['just behind']);
+  });
+});
+
 describe('findBikeStationCandidates', () => {
+  // Input: three stops on the plain transit route and the seeded stations, with a cap of 5 and room for all
+  // Expected: the route stops first, then at most MAX_PRICED_STATIONS seeded stations, 5 in all, no Places call
+  test('tries the plain transit route stops first, then a few seeded stations', async () => {
+    const fetch = jest.spyOn(globalThis, 'fetch');
+    const waterfront = SEEDED_BIKE_STATIONS.find((value) => value.name === 'Waterfront Station');
+    if (waterfront === undefined) throw new Error('seed is missing Waterfront Station');
+    const near = (id: string, dLat: number) => station(id, waterfront.lat + dLat, waterfront.lng + 0.004, id, 'TRANSIT_ROUTE');
+
+    const ranked = await findBikeStationCandidates({
+      origin: { label: 'Downtown', lat: waterfront.lat, lng: waterfront.lng, placeId: null },
+      destination: { label: 'South', lat: waterfront.lat - 0.06, lng: waterfront.lng, placeId: null },
+      bikeLegEndpoint: 'ORIGIN',
+      maxCyclingDistanceMeters: 5000,
+      candidateCount: 5,
+      transitStops: [near('stop a', -0.002), near('stop b', -0.004)],
+    });
+
+    expect(ranked.slice(0, 2).map(({ source }) => source)).toEqual(['TRANSIT_ROUTE', 'TRANSIT_ROUTE']);
+    expect(ranked.filter(({ source }) => source === 'GTFS').length).toBeLessThanOrEqual(MAX_PRICED_STATIONS);
+    expect(ranked.length).toBeLessThanOrEqual(5);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  // Input: 8315 French St to UBC. The plain transit route boards the R4 at W 41 Ave @ Granville St
+  // Expected: that stop is the first candidate, ahead of Oakridge-41st Avenue Station 2 km the other way (the
+  // reported bug: the bike went east to Oakridge, then the R4 came back west past the start)
+  test('offers the R4 stop on 41st Ave for French St to UBC', async () => {
+    const r4Stop = station('49.23439,-123.13917', 49.234391, -123.139167, 'Westbound W 41 Ave @ Granville St', 'TRANSIT_ROUTE');
+
+    const ranked = await findBikeStationCandidates({
+      origin: { label: '8315 French St', lat: 49.2112, lng: -123.1352, placeId: null },
+      destination: { label: 'UBC', lat: 49.2606, lng: -123.246, placeId: null },
+      bikeLegEndpoint: 'ORIGIN',
+      maxCyclingDistanceMeters: 5000,
+      candidateCount: 5,
+      transitStops: [r4Stop],
+    });
+
+    expect(ranked[0]).toMatchObject({ name: 'Westbound W 41 Ave @ Granville St', source: 'TRANSIT_ROUTE' });
+  });
+
   test('uses the seeded TransLink stations', async () => {
     expect(SEEDED_BIKE_STATIONS.length).toBeGreaterThan(0);
     const waterfront = SEEDED_BIKE_STATIONS.find((value) => value.name === 'Waterfront Station');

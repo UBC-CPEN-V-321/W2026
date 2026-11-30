@@ -2,7 +2,19 @@ import mongoose from 'mongoose';
 import { UsageModel } from '../models/usage.model';
 import { bcDay, bcMonth, nextBcMidnight, nextBcMonth } from './bc-time';
 
-// all users together, sized so the worst month costs about US$31 (see the issue #89 plan, decision 5)
+// All users together. Worst month at the 900-plan cap, every mode on, 8 parking spots and 5 bike transfer points a side
+// (3 of them seeded stations), at Google's prices checked 2026-11-29
+// (https://developers.google.com/maps/billing-and-pricing/pricing; a matrix bills per element, a route per request):
+// - Route Matrix Pro (traffic-aware driving), $10 per 1,000 after 5,000 free a month: 9 elements a plan (8 spots + the
+//   direct drive) x 900 = 8,100, so 3,100 billed = $31.00. This was the whole #89 estimate (decision 5).
+// - Route Matrix Essentials (transit, bike), $5 per 1,000 after 10,000 free: 25 elements a plan (8 spots' transit,
+//   1 + 5 bike rides from the origin, 5 to the destination, 3 + 3 seeded stations' transit) x 900 = 22,500, so 12,500
+//   billed = $62.50. Plain-route stops are timed from that route's timetable and add no elements.
+// - Compute Routes (the detailed routes): about 6-8 a plan, about 7,200 a month, inside the 10,000 free = $0. If every
+//   pick failed and all 3 replacements per label were tried (MAX_REPLACEMENT_TRIES in planner.service.ts), a plan
+//   could reach 49, up to about $170 more.
+// So about US$94 in a bad month, and at most about US$265. Assumes bicycle routing isn't Google's "two-wheeled
+// vehicle" Enterprise tier, which the pricing page doesn't say. The "Planner usage" log line counts real usage.
 const DEFAULT_DAILY_CAP = 60;
 const DEFAULT_MONTHLY_CAP = 900;
 const DUPLICATE_KEY = 11000;

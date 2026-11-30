@@ -4,7 +4,9 @@ import type { PlannerPlace } from './planner.core';
 import { distanceMeters } from './planner.core';
 
 export type BikeLegEndpoint = 'ORIGIN' | 'DESTINATION';
-export type BikeStationSource = 'GTFS' | 'GOOGLE_PLACES';
+// GTFS: the seeded SkyTrain/SeaBus stations; GOOGLE_PLACES: the Places fallback; TRANSIT_ROUTE: a stop the plain
+// transit route between the two places boards or leaves at, which the Planner times from that route's own timetable
+export type BikeStationSource = 'GTFS' | 'GOOGLE_PLACES' | 'TRANSIT_ROUTE';
 
 export interface BikeStation {
   id: string;
@@ -25,6 +27,7 @@ export interface BikeStationSearch {
   bikeLegEndpoint: BikeLegEndpoint;
   maxCyclingDistanceMeters?: number;
   candidateCount?: number;
+  transitStops?: readonly BikeStation[]; // stops on the plain transit route, tried before the seeded stations
 }
 
 interface GooglePlace {
@@ -45,6 +48,14 @@ const GOOGLE_PLACES_CACHE_TTL_MS = 5 * 60_000;
 const GOOGLE_PLACES_CACHE_MAX_ENTRIES = 100;
 const GOOGLE_PLACES_MAX_RADIUS_METERS = 50_000;
 const STATION_DEDUPE_METERS = 75;
+// how far behind the origin (or past the destination) a stop may be and still be tried: a stop a few blocks the
+// "wrong" way can still be the best place to catch a bus, and Route Matrix times decide between candidates anyway
+const BEHIND_TOLERANCE_METERS = 1000;
+// seeded and Places stations need their own Route Matrix transit prices, so at most this many per side (the cost
+// estimate in plan-quota.service.ts depends on it)
+export const MAX_PRICED_STATIONS = 3;
+// below this many candidates the Places fallback is asked for more
+const MIN_CANDIDATES_BEFORE_PLACES = 3;
 const JOURNEY_EARTH_RADIUS_METERS = 6_371_000;
 const ACCEPTED_PLACE_TYPES = new Set(['subway_station', 'train_station', 'light_rail_station', 'transit_station']);
 const RAIL_PLACE_TYPES = new Set(['subway_station', 'train_station', 'light_rail_station']);
@@ -111,7 +122,8 @@ export function rankBikeStationCandidates(
     const cyclingDistanceMeters = distanceMeters(endpoint, station);
     if (cyclingDistanceMeters > maxCyclingDistanceMeters) return [];
     const route = routePosition(station, search.origin, search.destination);
-    if (route.progress < 0 || route.progress > 1) return [];
+    const tolerance = journeyDistance === 0 ? 0 : BEHIND_TOLERANCE_METERS / journeyDistance;
+    if (route.progress < -tolerance || route.progress > 1 + tolerance) return [];
     const routeDeviationMeters = route.deviation;
     const journeyDetourMeters = Math.max(
       0,
@@ -218,26 +230,44 @@ function cachedNearbyStations(center: PlannerPlace, radiusMeters: number): Promi
   return result;
 }
 
+// [first] then those of [rest] not within STATION_DEDUPE_METERS of one already taken, at most [count]
+function mergeCandidates(
+  first: readonly BikeStationCandidate[],
+  rest: readonly BikeStationCandidate[],
+  count: number,
+): BikeStationCandidate[] {
+  const merged: BikeStationCandidate[] = [];
+  for (const station of [...first, ...rest]) {
+    if (merged.length >= count) break;
+    if (merged.some((other) => other.id === station.id || distanceMeters(other, station) < STATION_DEDUPE_METERS)) continue;
+    merged.push(station);
+  }
+  return merged;
+}
+
 /**
- * Finds nearby frequent-service stations for the cycling end of a bike-transit journey.
- * The seeded TransLink stations are preferred; Places is queried only when that list
- * cannot fill the requested candidate count.
+ * Finds transfer points for the cycling end of a bike-transit journey: first the stops the plain transit route uses
+ * ([search.transitStops]), then up to MAX_PRICED_STATIONS seeded TransLink stations, [candidateCount] in all. Places is
+ * asked for more stations only when fewer than MIN_CANDIDATES_BEFORE_PLACES were found.
  */
 export async function findBikeStationCandidates(search: BikeStationSearch): Promise<BikeStationCandidate[]> {
-  const maxDistance = search.maxCyclingDistanceMeters ?? env.maxBicycleLegDistanceMeters;
+  const maxDistance = search.maxCyclingDistanceMeters ?? env.maxBikeToTransitDistanceMeters;
   const candidateCount = search.candidateCount ?? env.bikeStationCandidateCount;
   validateSearch(search, maxDistance, candidateCount);
-  const seeded = rankBikeStationCandidates(search, SEEDED_STATIONS, maxDistance, candidateCount);
-  if (seeded.length >= candidateCount) return seeded;
+  const routeStops = rankBikeStationCandidates(search, search.transitStops ?? [], maxDistance, candidateCount);
+  const seeded = rankBikeStationCandidates(search, SEEDED_STATIONS, maxDistance, MAX_PRICED_STATIONS);
+  const found = mergeCandidates(routeStops, seeded, candidateCount);
+  if (found.length >= Math.min(MIN_CANDIDATES_BEFORE_PLACES, candidateCount)) return found;
 
   const center = search.bikeLegEndpoint === 'ORIGIN' ? search.origin : search.destination;
   const radiusMeters = Math.min(maxDistance, GOOGLE_PLACES_MAX_RADIUS_METERS);
   try {
     const additional = await cachedNearbyStations(center, radiusMeters);
-    return rankBikeStationCandidates(search, [...seeded, ...additional], maxDistance, candidateCount);
+    const priced = rankBikeStationCandidates(search, [...SEEDED_STATIONS, ...additional], maxDistance, MAX_PRICED_STATIONS);
+    return mergeCandidates(routeStops, priced, candidateCount);
   } catch (error) {
-    console.warn('Bike station Places fallback failed; returning seeded stations only.', error);
-    return seeded;
+    console.warn('Bike station Places fallback failed; returning the stations found without it.', error);
+    return found;
   }
 }
 
