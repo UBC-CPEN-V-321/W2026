@@ -52,13 +52,14 @@ class ParkingSpotTest {
     @Before
     fun setUp() {
         app = E2eApp(rule)
-        removeTestSpots() // left behind by a run that stopped early
+        app.resetAccount() // removes spots left behind by a run that stopped early
         app.launch()
         app.saveSpot(SPOT_PLACE, TEST_SPOT)
     }
 
     @After
     fun tearDown() {
+        if (!::app.isInitialized) return // no session, so there's nothing to clean up
         app.tearDown()
         removeTestSpots()
     }

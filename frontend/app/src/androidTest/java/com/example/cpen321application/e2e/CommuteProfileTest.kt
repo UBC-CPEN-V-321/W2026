@@ -11,7 +11,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
-import androidx.test.espresso.Espresso.pressBack
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import com.example.cpen321application.data.BackendApi
@@ -66,6 +68,7 @@ class CommuteProfileTest {
     @Before
     fun setUp() {
         app = E2eApp(rule)
+        app.resetAccount() // gives the account a car if a stopped run left it without one
         user = me()
         assertNotNull("The test account must have a car", user.vehicle)
         app.launch()
@@ -73,7 +76,9 @@ class CommuteProfileTest {
 
     @After
     fun tearDown() {
+        if (!::app.isInitialized) return // no session, so there's nothing to put back
         app.tearDown()
+        if (!::user.isInitialized) return // setUp stopped before reading the profile, so nothing was changed
         runBlocking {
             BackendApi.saveProfile(app.token, Profile(user.timezone ?: ZoneId.systemDefault().id, user.vehicle, user.transit))
             val price = user.lastGasPrice
@@ -93,12 +98,13 @@ class CommuteProfileTest {
             user.name,
             user.email,
             "${vehicle.make} ${vehicle.model}",
-            fuelDescription(vehicle),
             fareDescription(user.transit) ?: "You don't take transit",
             user.lastGasPrice?.let { gasPriceDescription(it, user.timezone) } ?: "Not set",
         )) {
             rule.onNodeWithText(text).performScrollTo().assertIsDisplayed()
         }
+        // shares a line with the car's colour, e.g. "Red · 7.2 L/100 km"
+        rule.onNodeWithText(fuelDescription(vehicle), substring = true).performScrollTo().assertIsDisplayed()
     }
 
     /** View Profile, failure: with no connection the profile can't load, and Retry loads it once it's back. */
@@ -124,8 +130,7 @@ class CommuteProfileTest {
         rule.onNodeWithText(REQUIRED).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Edit vehicle").assertIsDisplayed()
         assertEquals(user.vehicle, me().vehicle)
-        pressBack()
-        rule.onNodeWithText("Discard").performClick() // "Discard changes?"
+        leaveWithoutSaving()
     }
 
     /** Edit Vehicle, failure: with no connection, saving shows the connection message and stays on Edit vehicle. */
@@ -169,8 +174,7 @@ class CommuteProfileTest {
         rule.onNodeWithText(CHOOSE_AN_OPTION).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Edit transit").assertIsDisplayed()
         assertEquals(contactless, me().transit)
-        pressBack()
-        rule.onNodeWithText("Discard").performClick() // "Discard changes?"
+        leaveWithoutSaving()
     }
 
     /** Update Gas Price, success: a new price is saved, and Profile shows it with today's date. */
@@ -195,9 +199,17 @@ class CommuteProfileTest {
         rule.onNodeWithText("Save").performClick()
 
         rule.onNodeWithText(GAS_PRICE_OUT_OF_RANGE).assertIsDisplayed()
-        rule.onNodeWithText("Last gas price").assertIsDisplayed()
+        rule.onNode(hasText("Last gas price") and hasAnyAncestor(isDialog())).assertIsDisplayed() // not the Profile row
         assertEquals(user.lastGasPrice?.centsPerLitre, me().lastGasPrice?.centsPerLitre)
         rule.onNodeWithText("Cancel").performClick()
+    }
+
+    // the header's Back, which asks "Discard changes?" with unsaved changes. The system Back would close the keyboard
+    // first while a field has focus, so it's not used here
+    private fun leaveWithoutSaving() {
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Discard").performClick()
+        app.waitForText("Commute settings") // back on the Profile tab
     }
 
     private fun openProfile() {

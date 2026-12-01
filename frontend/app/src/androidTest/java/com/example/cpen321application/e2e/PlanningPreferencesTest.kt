@@ -39,21 +39,24 @@ class PlanningPreferencesTest {
     val rule = createEmptyComposeRule()
 
     private lateinit var app: E2eApp
-    private lateinit var original: PlanningPreferences
+    private var original: PlanningPreferences? = null // null until setUp has read it, so tearDown can't fail on it
     private var newWalk = 0
 
     @Before
     fun setUp() {
         app = E2eApp(rule)
-        original = preferences()
-        newWalk = MAX_WALK_CHOICES.first { it != original.maxWalkMinutes }
+        app.resetAccount()
+        val saved = preferences()
+        original = saved
+        newWalk = MAX_WALK_CHOICES.first { it != saved.maxWalkMinutes }
         app.launch()
     }
 
     @After
     fun tearDown() {
+        if (!::app.isInitialized) return // no session, so there's nothing to put back
         app.tearDown()
-        runBlocking { BackendApi.savePlanningPreferences(app.token, original) }
+        original?.let { runBlocking { BackendApi.savePlanningPreferences(app.token, it) } }
     }
 
     /** Set Planning Preferences, success: a longest walk chosen in Planning is saved, and the next Planning starts from it. */
@@ -83,11 +86,12 @@ class PlanningPreferencesTest {
         rule.onNode(walkChip(newWalk)).assertIsDisplayed() // this trip uses it
 
         app.setOnline(true)
-        assertEquals(original.maxWalkMinutes, preferences().maxWalkMinutes)
+        val saved = original!!.maxWalkMinutes
+        assertEquals(saved, preferences().maxWalkMinutes)
         app.close()
         app.launch()
         openPlanning()
-        rule.onNode(walkChip(original.maxWalkMinutes)).assertIsDisplayed()
+        rule.onNode(walkChip(saved)).assertIsDisplayed()
     }
 
     // opens Planning to the test's trip and waits for its plan, so the saved preferences have loaded

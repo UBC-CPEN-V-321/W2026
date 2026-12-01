@@ -1,6 +1,8 @@
 package com.example.cpen321application.support
 
 import android.location.Criteria
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.location.Location
 import android.location.LocationManager
 import android.os.ParcelFileDescriptor
@@ -21,11 +23,17 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.cpen321application.MainActivity
 import com.example.cpen321application.data.BackendApi
+import com.example.cpen321application.data.DEFAULT_PLANNING_PREFERENCES
 import com.example.cpen321application.data.DataStoreSessionStore
 import com.example.cpen321application.data.LOCATION_PERMISSIONS
+import com.example.cpen321application.data.Profile
+import com.example.cpen321application.data.TripStatus
+import com.example.cpen321application.data.Vehicle
 import com.example.cpen321application.ui.planning.ROUTE_SERVICE_DOWN
 import com.google.android.gms.maps.model.LatLng
 import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
 
 /** Signing in from the saved session, a Places search, or a save. */
@@ -56,6 +64,29 @@ val E2E_ROUTE_ROW = hasClickAction() and (
         hasText("Fewer transfers") or hasText("Less walking") or hasText("Alternative")
     )
 
+/** The fuel consumption [resetE2eAccount] gives a car it has to put back. */
+private const val BASELINE_LITRES_PER_100_KM = 8.0
+
+/**
+ * Puts the signed-in test account back in the state every e2e test starts from, whatever an earlier run that stopped
+ * early left behind: no parking spots, no active trip, the default planning preferences, and a car. Called from each
+ * test's `@Before`, before the app opens. Like the tests themselves, it assumes the account is only used for testing.
+ */
+fun resetE2eAccount(token: String) = runBlocking {
+    BackendApi.getParkingSpots(token).forEach { BackendApi.deleteParkingSpot(token, it.id) }
+    BackendApi.getTripHistory(token)
+        .filter { it.status == TripStatus.ACTIVE }
+        .forEach { BackendApi.changeTripStatus(token, it.id, TripStatus.CANCELLED, Instant.now()) }
+    BackendApi.savePlanningPreferences(token, DEFAULT_PLANNING_PREFERENCES)
+    val user = BackendApi.getMe(token)
+    if (user.vehicle == null) { // e.g. PlanTripTest.noCarShowsTheProfileBanner stopped before putting it back
+        val make = BackendApi.getMakes(token).first()
+        val model = BackendApi.getModels(token, make).first()
+        val car = Vehicle(make, model, null, BASELINE_LITRES_PER_100_KM)
+        BackendApi.saveProfile(token, Profile(user.timezone ?: ZoneId.systemDefault().id, car, user.transit))
+    }
+}
+
 /**
  * What the end-to-end tests added after PlanTripTest share: the signed-in session, launching the app, searching,
  * planning, and turning the device's connection off and on. Like PlanTripTest, they run against the real backend,
@@ -66,6 +97,8 @@ class E2eApp(private val rule: ComposeTestRule) {
     private val context = instrumentation.targetContext
     private var scenario: ActivityScenario<MainActivity>? = null
     private val locationManager = context.getSystemService(LocationManager::class.java)
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private var onlineTransport: Int? = null // the default network's transport before going offline, to wait for again
     private var mocking = false
 
     /** The app's session token, for setting up and checking the account through the backend. */
@@ -84,6 +117,9 @@ class E2eApp(private val rule: ComposeTestRule) {
         scenario?.close()
         scenario = null
     }
+
+    /** [resetE2eAccount] for this app's account. */
+    fun resetAccount() = resetE2eAccount(token)
 
     /** Closes the app, turns the connection back on, and gives the device back its real location, for `@After`. */
     fun tearDown() {
@@ -193,12 +229,25 @@ class E2eApp(private val rule: ComposeTestRule) {
     }
 
     /**
-     * Turns airplane mode off ([online]) or on, so the app's requests fail as they do with no connection. Coming back
-     * online waits until the backend answers again.
+     * Turns airplane mode off ([online]) or on, so the app's requests fail as they do with no connection. Going offline
+     * waits until the device has no network. Coming back waits until the device is on the same kind of network it was
+     * on before (Wi-Fi on the emulator) and the backend answers. The emulator brings mobile data back first and moves to
+     * Wi-Fi a few seconds later, which drops requests made in between, such as a Places search.
      */
     fun setOnline(online: Boolean) {
-        shell("cmd connectivity airplane-mode ${if (online) "disable" else "enable"}")
-        if (!online) return
+        if (!online) {
+            onlineTransport = defaultTransport() ?: onlineTransport
+            shell("cmd connectivity airplane-mode enable")
+            waitUntilNetwork("no network") { connectivity.activeNetwork == null }
+            return
+        }
+        shell("cmd connectivity airplane-mode disable")
+        val transport = onlineTransport
+        waitUntilNetwork("a validated network") {
+            val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            capabilities != null && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+                (transport == null || capabilities.hasTransport(transport))
+        }
         val deadline = System.currentTimeMillis() + RECONNECT_TIMEOUT_MS
         while (true) {
             try {
@@ -208,6 +257,21 @@ class E2eApp(private val rule: ComposeTestRule) {
                 if (System.currentTimeMillis() > deadline) throw e
                 Thread.sleep(RECONNECT_POLL_MS)
             }
+        }
+    }
+
+    // Wi-Fi or mobile data, whichever the default network uses now, or null with no network
+    private fun defaultTransport(): Int? {
+        val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork) ?: return null
+        return listOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_CELLULAR)
+            .firstOrNull(capabilities::hasTransport)
+    }
+
+    private fun waitUntilNetwork(state: String, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + RECONNECT_TIMEOUT_MS
+        while (!condition()) {
+            check(System.currentTimeMillis() < deadline) { "The device didn't reach $state within ${RECONNECT_TIMEOUT_MS} ms" }
+            Thread.sleep(RECONNECT_POLL_MS)
         }
     }
 

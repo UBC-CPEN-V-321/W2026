@@ -41,7 +41,7 @@ private val NAME_FIELD = hasText("Name") and hasSetTextAction()
 /**
  * End-to-end tests for the failure scenarios of the Save Parking Spot use case (its success scenario is in
  * [ParkingSpotTest] and [PlanTripTest]), against the real backend and Google Places, with nothing mocked. The account
- * must have no saved parking spots; every spot the tests save is removed through the backend afterwards.
+ * must be a test account: setUp removes all its parking spots, and every spot the tests save is removed afterwards.
  */
 @SdkSuppress(minSdkVersion = 30) // for `cmd connectivity airplane-mode`
 @RunWith(AndroidJUnit4::class)
@@ -54,11 +54,12 @@ class SaveParkingSpotTest {
     @Before
     fun setUp() {
         app = E2eApp(rule)
-        removeTestSpots() // left behind by a run that stopped early
+        app.resetAccount() // no spots, including any left behind by a run that stopped early
     }
 
     @After
     fun tearDown() {
+        if (!::app.isInitialized) return // no session, so there's nothing to clean up
         app.tearDown()
         removeTestSpots()
     }

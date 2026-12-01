@@ -38,11 +38,13 @@ class SearchPlacesTest {
     @Before
     fun setUp() {
         app = E2eApp(rule)
+        app.resetAccount()
         app.launch()
     }
 
     @After
     fun tearDown() {
+        if (!::app.isInitialized) return // no session, so there's nothing to clean up
         app.tearDown()
     }
 
