@@ -1,11 +1,10 @@
-import { LoginTicket, OAuth2Client } from 'google-auth-library';
 import { Types } from 'mongoose';
 import request from 'supertest';
 
 import { createApp } from '../../src/app';
 import { TripModel } from '../../src/models/trip.model';
 import { UserModel } from '../../src/models/user.model';
-import { bearer } from '../helpers/auth';
+import { acceptGoogleSignIn, bearer, googleClaims } from '../helpers/auth';
 import { useTestDatabase } from '../helpers/db';
 import { parkingSpotBody } from '../helpers/parking-spots';
 import { DOWNTOWN, tripBody } from '../helpers/trips';
@@ -28,16 +27,7 @@ const SECRETS = [
 ];
 
 beforeEach(() => {
-  jest.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockImplementation((() => Promise.resolve(new LoginTicket('env', {
-    iss: 'https://accounts.google.com',
-    aud: 'test-client-id.apps.googleusercontent.com',
-    iat: 0,
-    exp: 0,
-    sub: GOOGLE_SUB,
-    email: 'ada@example.com',
-    name: 'Ada Lovelace',
-    picture: 'https://example.com/ada.png',
-  }))) as never);
+  acceptGoogleSignIn(googleClaims({ sub: GOOGLE_SUB }));
 });
 
 afterEach(() => {
@@ -164,10 +154,7 @@ describe('Mocked: user data at rest', () => {
   test("Won't open a value copied from another account", async () => {
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     const { userId } = await saveEverything();
-    jest.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockImplementation((() => Promise.resolve(new LoginTicket('env', {
-      iss: 'https://accounts.google.com', aud: 'test-client-id.apps.googleusercontent.com', iat: 0, exp: 0,
-      sub: 'another-account', email: 'bob@example.com', name: 'Bob',
-    }))) as never);
+    acceptGoogleSignIn(googleClaims({ sub: 'another-account', email: 'bob@example.com', name: 'Bob' }));
     const bob = await request(createApp()).post('/api/auth/google').send({ idToken: 'valid' });
     const ada = await UserModel.collection.findOne({ _id: new Types.ObjectId(userId) });
     await UserModel.collection.updateOne({ _id: new Types.ObjectId(bob.body.user.id as string) }, { $set: { email: ada?.email } });
