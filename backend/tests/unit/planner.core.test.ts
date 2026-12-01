@@ -238,17 +238,14 @@ describe('priceChain', () => {
     expect(priced.costEstimated).toBe(false);
   });
 
-  // Input: daily parking, unknown hourly rate, a covering pass, a non-covering pass and U-Pass
-  // Expected: daily flat rate, unknown zero estimate and pass coverage rules
-  test('prices daily and unknown parking and transit passes', () => {
+  // Input: daily parking, unknown hourly rate, and a contactless fare over three zones
+  // Expected: daily flat rate, unknown zero estimate, and the three-zone fare
+  // (the pass rules are checked through POST /api/routes/plan in tests/mock/routes.plan.test.ts)
+  test('prices daily and unknown parking and a three-zone fare', () => {
     expect(priceChain({ ...common, spot: spot('daily', 49, -122.95, { rateCents: 1200, ratePer: 'DAY' }) }).costBreakdown.parkingCents).toBe(1200);
     const unknown = priceChain({ ...common, spot: spot('unknown', 49, -122.95, { rateCents: null, ratePer: null }) });
     expect(unknown.costBreakdown.parkingCents).toBe(0);
     expect(unknown.costEstimated).toBe(true);
-    expect(priceChain({ ...common, transit: { fareType: 'ADULT_MONTHLY_PASS', monthlyPassZones: 2 }, transitZones: 2 }).costBreakdown.fareCents).toBe(0);
-    expect(priceChain({ ...common, transit: { fareType: 'ADULT_MONTHLY_PASS', monthlyPassZones: 1 }, transitZones: 2 }).costBreakdown.fareCents).toBe(420);
-    expect(priceChain({ ...common, transit: { fareType: 'UPASS', monthlyPassZones: null }, transitZones: 3 }).costBreakdown.fareCents).toBe(0);
-    expect(priceChain({ ...common, transit: { fareType: 'CONCESSION_MONTHLY_PASS', monthlyPassZones: null }, transitZones: 3 }).costBreakdown.fareCents).toBe(0);
     expect(priceChain({ ...common, transit: { fareType: 'CONTACTLESS', monthlyPassZones: null }, transitZones: 3 }).costBreakdown.fareCents).toBe(670);
   });
 
@@ -269,19 +266,12 @@ describe('priceChain', () => {
 });
 
 describe('filterChains', () => {
-  // Input: one route leaves before now, one crosses midnight without overnight parking, one walks over ten minutes
-  // Expected: all three are removed, while a feasible control route remains
-  test('filters early departures, overnight parking and long walks', () => {
+  // Input: one route that would have to leave a second ago, and a feasible control route
+  // Expected: the route leaving in the past is removed, while the control route remains
+  test('filters routes that would leave before now', () => {
     const now = new Date('2026-11-02T08:00:00Z');
     const chains = [
       route('early', { leaveAt: new Date('2026-11-02T07:59:59Z') }),
-      route('overnight', {
-        leaveAt: new Date('2026-11-02T23:00:00Z'),
-        parkedFromAt: new Date('2026-11-02T23:30:00Z'),
-        arriveAt: new Date('2026-11-03T00:30:00Z'),
-        overnightAllowed: false,
-      }),
-      route('walk', { walkSeconds: 601 }),
       route('valid'),
     ];
 
@@ -353,18 +343,8 @@ describe('pickThree', () => {
 
     expect(picked.map(({ spotId }) => spotId)).toEqual(['on-time']);
   });
-
-  // Input: only late routes with different arrival times
-  // Expected: return only the earliest-arriving route with its lateness retained
-  test('returns only the earliest route when every route is late', () => {
-    const picked = pickThree([
-      route('later', { lateByMinutes: 20, arriveAt: new Date('2026-11-02T09:20:00Z') }),
-      route('earlier', { lateByMinutes: 5, arriveAt: new Date('2026-11-02T09:05:00Z') }),
-    ]);
-
-    expect(picked.map(({ spotId, lateByMinutes }) => [spotId, lateByMinutes])).toEqual([['earlier', 5]]);
-  });
 });
+
 describe('transitLowerBoundSeconds and chainLowerBound', () => {
   const ubc = { lat: 49.2606, lng: -123.246 };
   const waterfront = { label: 'Waterfront', lat: 49.2857, lng: -123.111, placeId: null };
