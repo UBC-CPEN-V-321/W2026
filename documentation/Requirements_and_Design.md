@@ -39,6 +39,7 @@
 | Nov 30, 2026 | 4.5 | CP3 TA feedback: removed the Caddy and Backend API boxes, so every box is the Frontend or a component from 4.1, 4.2 or 4.3. The Frontend now points straight at the components it calls, Google Identity Services and the Maps SDK use their 4.3 names, and the Places SDK box became the Places API it calls. |
 | Nov 30, 2026 | 3.7, 4.1, 4.6, 4.7 | CP3 TA feedback: the backend now pushes live updates to the app over Server-Sent Events instead of the app polling it. LiveUpdates' endpoint, the Navigate Trip sequence diagram (with a TransLink lifeline) and NFR 3's design and measured latency describe the stream. |
 | Nov 30, 2026 | 2, 3.1, 3.5, 3.7, 4.1, 4.3, 4.6 | Bike and transit planner changes (#107): transit-only plans return Google's alternatives with the new Fewer transfers, Less walking and Alternative labels; transit routes are chosen by arrival time; bike transfers use the transit route's own stops and up to three seeded stations a side, and bikes can ride aboard transit; bike legs have separate limits for transit connections and bike-only trips. The worst-month Google estimate is now about US$94. |
+| Dec 1, 2026 | 3.4 | Named feature 4 Multimodal Trip Planning, as in 3.1, instead of Planner, and fixed the feature numbers of Multimodal Trip Planning and Parking Spots and Place Search to match 3.1. |
 
 
 ---
@@ -92,13 +93,13 @@ The Planner schedules each route backward from an optional arrive-by time, price
 6. **Edit Vehicle**: The user changes their car.
 7. **Edit Transit**: The user changes how they pay for transit.
 8. **Update Gas Price**: The user sets the gas price (¢/L) used to estimate driving costs.
-- Use cases for feature 3: **Planner**
+- Use cases for feature 4: **Multimodal Trip Planning**
 9. **Plan Multimodal Trip**: The user picks a start, a destination, allowed modes, a max walk and an optional arrive-by time, and the Planner returns up to three priced and ranked route options.
 10. **Set Planning Preferences**: Saves the user's default modes and max walk, so Planning starts from them.
 11. **Preview Route**: Shows a route option on the map with its legs, times and cost.
 12. **Save Trip for Later**: Saves the previewed route as a planned trip in History.
 13. **Navigate Trip**: Starts the route as the active trip and steps through it leg by leg. Arriving completes the trip, and ending early cancels it. Starting a new trip while one is active cancels the old one.
-- Use cases for feature 4: **Parking Spots and Place Search**
+- Use cases for feature 3: **Parking Spots and Place Search**
 14. **Search Places**: Suggests places as the user types on the Map tab, and opens the picked or tapped place in a sheet.
 15. **Save Parking Spot**: Saves a place as a parking spot (up to 20) with a name, an optional cost per hour or per day, and whether overnight parking is allowed.
 16. **Edit Parking Spot**: Changes a saved spot's details.

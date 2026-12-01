@@ -32,6 +32,7 @@
 | 2026-11-30        | 2.1.2 | Removed the claim that later commits only change documentation, which is no longer true |
 | 2026-11-30        | 2.1.3, 2.3, 4.1, 4.2 | The interface test scripts now print each run's per-file coverage table on its own, for the screenshots. Added end-to-end tests for the remaining failure scenarios of the three features: Save Parking Spot 4a, 4b and 4c (`SaveParkingSpotTest`), Search Places (`SearchPlacesTest`), Edit Vehicle, and Navigate Trip 2b and arriving at the destination (mock GPS). Navigate Trip 3a is skipped, with the reason, and Complete Questionnaire's missing test is explained |
 | 2026-11-30        | 4.1, 4.2 | CP3 TA feedback: the test designs now cover every use case of three features (the Planner, Parking Spots and Place Search, and Commute Profile), success and failure. Added end-to-end tests for the use cases that had none: `PlanningPreferencesTest`, `TripLifecycleTest`, `ParkingSpotTest` and `CommuteProfileTest`. The Plan Multimodal Trip and Preview Route rows follow the use cases' failure scenarios, which moved expected states into the main flow |
+| 2026-12-01        | 4.1, 4.2 | The front-end end-to-end tests run against a local backend started with `npm run dev` and `RATE_LIMITS_DISABLED=true`, not the deployed one, and the run steps now start it first; the test account only needs to have finished the questionnaire. Feature 4 is named Multimodal Trip Planning, as in Requirements_and_Design.md. |
 
 ---
 
@@ -239,7 +240,7 @@ NFR 3 is the second automated NFR test, in place of the Security test planned at
 
 ### 4.1. Location in Git of Front-end Test Suite:
 
-`frontend/app/src/androidTest/java/com/example/cpen321application/e2e/` (run on the Pixel 9 API 36 emulator against the deployed backend)
+`frontend/app/src/androidTest/java/com/example/cpen321application/e2e/` (run on the Pixel 9 API 36 emulator against a local backend started with `npm run dev`, with `RATE_LIMITS_DISABLED=true`)
 
 The end-to-end tests are [`PlanTripTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/PlanTripTest.kt) (4 tests), [`BicyclePlanTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/BicyclePlanTest.kt) (6 tests, #88), [`PlanningPreferencesTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/PlanningPreferencesTest.kt) (2 tests), [`TripLifecycleTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/TripLifecycleTest.kt) (6 tests), [`ParkingSpotTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/ParkingSpotTest.kt) (4 tests) and [`CommuteProfileTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/CommuteProfileTest.kt) (8 tests). The last four, [`SaveParkingSpotTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/SaveParkingSpotTest.kt) (3 tests) and [`SearchPlacesTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/SearchPlacesTest.kt) (2 tests) share `support/E2eSupport.kt`, which is outside `e2e/` because the run script treats the first class in every file there as a test class. They drive the app through Compose testing against the real backend, Google Places and Google Routes, with nothing mocked. The other files in `e2e/` (`BackButtonTest`, `NavBarTest` and `QuestionnaireBackTest`) are UI integration tests that use stand-in screens and a fake backend, so they don't count as end-to-end tests and will move out of `e2e/`.
 
@@ -247,9 +248,10 @@ The instrumented tests outside `e2e/` aren't end-to-end tests either: `data/Live
 
 **How to run them:**
 
-1. Start the Pixel 9 API 36 emulator, and install and open the debug app (`./scripts/run-frontend.sh` or `.\scripts\run-frontend.ps1`).
-2. Sign in with a Google account that has finished the questionnaire, has no saved parking spots and no active trip, has a car, and keeps Drive and Transit in its default modes. The emulator must run API 30 or later, since the no-connection tests turn airplane mode on (and off again afterwards).
-3. From the repository root, run `./scripts/run-frontend-e2e-tests.sh` (macOS / Linux) or `.\scripts\run-frontend-e2e-tests.ps1` (Windows), and press Enter when it asks whether you're signed in.
+1. Start MongoDB (`docker compose up -d mongo`) and, in `backend/`, the backend with `npm run dev`. Set `RATE_LIMITS_DISABLED=true` and, if needed, a raised `PLAN_DAILY_CAP` in `backend/.env` first. The Docker backend doesn't work here: it runs in production mode, which ignores `RATE_LIMITS_DISABLED`.
+2. Start the Pixel 9 API 36 emulator, and install and open the debug app (`./scripts/run-frontend.sh` or `.\scripts\run-frontend.ps1`).
+3. Sign in with a Google account that has finished the questionnaire. The emulator must run API 30 or later, since the no-connection tests turn airplane mode on (and off again afterwards).
+4. From the repository root, run `./scripts/run-frontend-e2e-tests.sh` (macOS / Linux) or `.\scripts\run-frontend-e2e-tests.ps1` (Windows), and press Enter when it asks whether you're signed in.
 
 The tests grant location permission themselves and leave the account as they found it: `PlanTripTest` saves its own parking spot through the app and deletes it afterwards, puts back the car `noCarShowsTheProfileBanner` removes, and turns device location back on after `locationOffShowsChooseStartPoint`. `BicyclePlanTest` sets the account's default modes for each test and restores the saved planning preferences afterwards. `PlanningPreferencesTest` restores the saved preferences, `ParkingSpotTest` removes its spots, `CommuteProfileTest` puts back the profile and saves the old gas price again (with a new date), and `TripLifecycleTest` deletes the planned trips it saves and cancels any trip it leaves active. The trips it cancels stay in History, as every cancelled trip does, and don't count in the totals; the one trip `arrivingAtTheDestinationCompletesTheTrip` completes stays and does count. That test moves the emulator to the destination with mock GPS fixes and gives the real location back afterwards. `SaveParkingSpotTest` fills the account to 20 spots with dropped pins for one test and removes every spot it saved.
 
@@ -257,9 +259,9 @@ Unit tests for the app's logic are in `frontend/app/src/test/java/com/example/cp
 
 ### 4.2. Tests
 
-The test designs cover every use case of three features from Requirements_and_Design.md 3.4: the **Planner** (use cases 9 to 13), **Parking Spots and Place Search** (14 to 17) and **Commute Profile** (4 to 8). Each lists the success scenario and the failure scenarios, and says why any step isn't automated.
+The test designs cover every use case of three features from Requirements_and_Design.md 3.4: **Multimodal Trip Planning** (use cases 9 to 13), **Parking Spots and Place Search** (14 to 17) and **Commute Profile** (4 to 8). Each lists the success scenario and the failure scenarios, and says why any step isn't automated.
 
-**Feature: Planner**
+**Feature: Multimodal Trip Planning**
 
 - **Use Case: Plan Multimodal Trip** ([Requirements_and_Design.md, Use Case 1](Requirements_and_Design.md#uc1))
 
