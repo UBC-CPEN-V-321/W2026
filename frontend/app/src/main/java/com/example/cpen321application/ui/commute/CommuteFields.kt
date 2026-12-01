@@ -1,5 +1,6 @@
 package com.example.cpen321application.ui.commute
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,25 +8,31 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.cpen321application.ui.components.DecimalDigitsField
 import com.example.cpen321application.ui.components.SearchableDropdown
 
-/** "Do you drive?" and, for Yes, the car fields. Used by the questionnaire and the Edit vehicle screen. */
+/** "Do you drive?" and, for Yes, the car fields. Used by the questionnaire and Edit vehicle. */
 @Composable
 fun DrivingFields(form: VehicleForm) {
-    Text("Do you drive?")
+    Text("Do you drive?", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(form.drives == true, onClick = { form.chooseDrives(true) }, label = { Text("Yes") })
-        FilterChip(form.drives == false, onClick = { form.chooseDrives(false) }, label = { Text("No") })
+        ChoicePill(selected = form.drives == true, label = "Yes", onClick = { form.chooseDrives(true) })
+        ChoicePill(selected = form.drives == false, label = "No", onClick = { form.chooseDrives(false) })
     }
     form.drivesError?.let { ErrorText(it) }
     if (form.drives != true) return
@@ -66,35 +73,71 @@ fun DrivingFields(form: VehicleForm) {
 /** "How do you usually pay for transit?" and, for an adult monthly pass, its zones. */
 @Composable
 fun TransitFields(form: TransitForm) {
-    Text("How do you usually pay for transit?")
-    Column(Modifier.selectableGroup()) {
+    Text("How do you usually pay for transit?", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         TransitChoice.entries.forEach { choice ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectable(form.choice == choice, role = Role.RadioButton) { form.choose(choice) }
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            val selected = form.choice == choice
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else Color.Transparent,
+                ),
             ) {
-                RadioButton(selected = form.choice == choice, onClick = null) // the row handles the tap
-                Text(choice.label, Modifier.padding(start = 8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectable(selected, role = Role.RadioButton) { form.choose(choice) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = selected, onClick = null)
+                    Text(
+                        choice.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
             }
         }
     }
     form.choiceError?.let { ErrorText(it) }
     if (form.choice != TransitChoice.ADULT_MONTHLY_PASS) return
 
-    Text("How many zones?")
+    Text("How many zones?", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PASS_ZONES.forEach { zones ->
-            FilterChip(
+            ChoicePill(
                 selected = form.zones == zones,
+                label = zonesLabel(zones),
                 onClick = { form.chooseZones(zones) },
-                label = { Text(zonesLabel(zones)) },
             )
         }
     }
     form.zonesError?.let { ErrorText(it) }
+}
+
+@Composable
+private fun ChoicePill(selected: Boolean, label: String, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        shape = CircleShape,
+        label = { Text(label, style = MaterialTheme.typography.labelLarge) },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = MaterialTheme.colorScheme.outlineVariant,
+            selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
+        ),
+    )
 }
 
 /** A validation or save error message under a question. */

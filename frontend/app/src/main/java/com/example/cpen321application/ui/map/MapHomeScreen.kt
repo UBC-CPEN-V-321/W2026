@@ -3,6 +3,8 @@ package com.example.cpen321application.ui.map
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,18 +14,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberStandardBottomSheetState
@@ -40,13 +45,22 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.cpen321application.R
 import com.example.cpen321application.data.BackendApi
 import com.example.cpen321application.data.DataStoreSessionStore
 import com.example.cpen321application.data.GooglePlaceSearch
@@ -74,6 +88,8 @@ private const val CITY_ZOOM = 12f
 private const val STREET_ZOOM = 16f
 private const val YOUR_LOCATION = "Your location"
 private val SEARCH_BAR_SPACE = 88.dp // the search bar and its margins, so the compass shows below it
+private val MAP_CONTROL_SIZE = 44.dp
+private val SHEET_SHAPE = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 
 /** The Map tab's view models, made once per tab so they survive switching tabs. */
 private class MapModels(
@@ -84,17 +100,8 @@ private class MapModels(
 )
 
 /**
- * The Map tab's home, like Google Maps: a search bar, the user's parking spots as P
- * markers, a sheet for the chosen place, and the location dot with a recenter button.
- *
- * Directions opens Planning (#73) to the chosen place, from the user's location when
- * known. Back closes Planning's search box, then Trip Preview, then Planning, then the
- * sheet, then clears the search, then leaves it to the nav bar's rules.
- *
- * @param trips Where Trip Preview's Start and Save for later save the route.
- * @param planAgain A trip's route from History's Plan again, which opens Planning with its places and modes.
- * @param onPlanAgainOpened Called once [planAgain] is open, so it isn't opened again.
- * @param onUnauthorized Called when the session is no longer valid.
+ * The Map tab's home: a floating search pill, the user's parking spots as P markers,
+ * a sheet for the chosen place, and calm Apple Maps-inspired map controls.
  */
 @Composable
 fun MapHomeScreen(
@@ -163,6 +170,7 @@ private fun MapHome(models: MapModels, onDirections: (SelectedPlace, LatLng?) ->
     val search = models.search
     val spots = models.spots
     val location = rememberLocationState()
+    val haptics = LocalHapticFeedback.current
     val camera = rememberCameraPositionState {
         position = CameraPosition.fromLatLngZoom(LatLng(DOWNTOWN_LAT, DOWNTOWN_LNG), CITY_ZOOM)
     }
@@ -178,12 +186,16 @@ private fun MapHome(models: MapModels, onDirections: (SelectedPlace, LatLng?) ->
     SheetEffects(sheetState.bottomSheetState, isOpen, spots::closeSheet)
     ShowMessage(snackbar, spots.message, spots::messageShown)
 
-    val gestures = mapGestures(search, spots, LocalFocusManager.current)
+    val gestures = mapGestures(search, spots, LocalFocusManager.current, haptics)
     BottomSheetScaffold(
         scaffoldState = sheetState,
         sheetPeekHeight = peekHeight,
         sheetSwipeEnabled = isOpen,
         sheetDragHandle = null, // the sheet draws its own, so the handle counts in the peek height
+        sheetShape = SHEET_SHAPE,
+        sheetContainerColor = MaterialTheme.colorScheme.surface,
+        sheetTonalElevation = 0.dp,
+        sheetShadowElevation = 12.dp,
         sheetContent = { SheetContent(spots, location, onDirections, gestures.closePlace) { summaryHeightPx = it } },
         snackbarHost = { SnackbarHost(snackbar) },
         modifier = modifier,
@@ -191,13 +203,14 @@ private fun MapHome(models: MapModels, onDirections: (SelectedPlace, LatLng?) ->
         Box(Modifier.fillMaxSize()) {
             val mapPadding = PaddingValues(top = SEARCH_BAR_SPACE, bottom = peekHeight)
             ParkingMap(camera, location.granted, spots, mapPadding, gestures.taps)
+            MapStatusBarScrim(Modifier.align(Alignment.TopCenter))
             MapSearchBar(
                 search,
                 onPick = { suggestion -> search.pick(suggestion, spots::showPlace) },
                 onClear = gestures.closePlace,
-                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(16.dp).fillMaxWidth(),
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(),
             )
-            // the buttons ride above the sheet, as in Google Maps
+            // the buttons ride above the sheet, clear of the Google logo
             MapButtons(location, camera, Modifier.align(Alignment.BottomEnd).padding(bottom = peekHeight))
         }
     }
@@ -206,9 +219,12 @@ private fun MapHome(models: MapModels, onDirections: (SelectedPlace, LatLng?) ->
 /** How the selected place is closed, by the sheet's X or the search's clear button, and what taps on the map do. */
 private class MapGestures(val closePlace: () -> Unit, val taps: MapTaps)
 
-// a new place, or none, starts over from an empty search with the keyboard closed, like Google Maps;
-// tapping empty map closes the open place, or just the keyboard
-private fun mapGestures(search: MapSearchViewModel, spots: ParkingSpotsViewModel, focus: FocusManager): MapGestures {
+private fun mapGestures(
+    search: MapSearchViewModel,
+    spots: ParkingSpotsViewModel,
+    focus: FocusManager,
+    haptics: HapticFeedback,
+): MapGestures {
     val startOver = {
         focus.clearFocus()
         search.clear()
@@ -224,6 +240,7 @@ private fun mapGestures(search: MapSearchViewModel, spots: ParkingSpotsViewModel
         },
         onEmpty = { if (spots.selected != null) closePlace() else focus.clearFocus() },
         onLongPress = {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             startOver()
             spots.dropPin(it)
         },
@@ -296,36 +313,67 @@ private fun ShowMessage(snackbar: SnackbarHostState, message: String?, onShown: 
     }
 }
 
-// zoom and recenter at the bottom right, clear of the Google logo
+// Grouped +/- vertical pill and circular recenter control at the bottom right
 @Composable
 private fun MapButtons(location: LocationState, camera: CameraPositionState, modifier: Modifier) {
     val scope = rememberCoroutineScope()
-    Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        ZoomButtons(camera)
-        SmallFloatingActionButton(onClick = {
-            scope.launch {
-                location.recenter()?.let { camera.animate(CameraUpdateFactory.newLatLngZoom(it, STREET_ZOOM)) }
+    val border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant)
+    Column(
+        modifier.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 4.dp,
+            border = border,
+        ) {
+            Column(Modifier.width(MAP_CONTROL_SIZE)) {
+                ZoomControlCell("+", "Zoom in") { scope.launch { camera.animate(CameraUpdateFactory.zoomIn()) } }
+                HorizontalDivider(thickness = Dp.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
+                ZoomControlCell("\u2212", "Zoom out") { scope.launch { camera.animate(CameraUpdateFactory.zoomOut()) } }
             }
-        }) {
-            Icon(Icons.Filled.LocationOn, contentDescription = "Recenter on my location")
+        }
+        Surface(
+            onClick = {
+                scope.launch {
+                    location.recenter()?.let { camera.animate(CameraUpdateFactory.newLatLngZoom(it, STREET_ZOOM)) }
+                }
+            },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 4.dp,
+            border = border,
+            modifier = Modifier.size(MAP_CONTROL_SIZE),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_recenter),
+                    contentDescription = "Recenter on my location",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }
 
-// + and -, for zooming without a pinch (e.g. with a mouse on the emulator)
 @Composable
-private fun ZoomButtons(camera: CameraPositionState) {
-    val scope = rememberCoroutineScope()
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ZoomButton("+", "Zoom in") { scope.launch { camera.animate(CameraUpdateFactory.zoomIn()) } }
-        ZoomButton("\u2212", "Zoom out") { scope.launch { camera.animate(CameraUpdateFactory.zoomOut()) } }
-    }
-}
-
-@Composable
-private fun ZoomButton(symbol: String, description: String, onClick: () -> Unit) {
-    SmallFloatingActionButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = description }) {
-        Text(symbol, style = MaterialTheme.typography.titleLarge)
+private fun ZoomControlCell(symbol: String, description: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(MAP_CONTROL_SIZE)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            symbol,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 

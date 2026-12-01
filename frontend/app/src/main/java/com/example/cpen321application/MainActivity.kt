@@ -35,6 +35,7 @@ import com.example.cpen321application.ui.profile.ProfileViewModel
 import com.example.cpen321application.ui.questionnaire.QuestionnaireScreen
 import com.example.cpen321application.ui.questionnaire.QuestionnaireViewModel
 import com.example.cpen321application.ui.theme.CPEN321ApplicationTheme
+import com.google.android.gms.maps.MapsInitializer
 
 /** The app's only activity. [AuthViewModel] decides which screen it shows. */
 class MainActivity : ComponentActivity() {
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        MapsInitializer.initialize(applicationContext)
         enableEdgeToEdge()
         setContent {
             CPEN321ApplicationTheme {

@@ -1,23 +1,32 @@
 package com.example.cpen321application.ui.profile
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,12 +34,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.cpen321application.R
 import com.example.cpen321application.data.GasPrice
 import com.example.cpen321application.data.User
 import com.example.cpen321application.data.Vehicle
 import com.example.cpen321application.ui.CenteredColumn
 import com.example.cpen321application.ui.commute.fareDescription
+import com.example.cpen321application.ui.theme.tabular
+import com.example.cpen321application.ui.theme.trailmixColors
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -49,12 +64,8 @@ fun gasPriceDescription(price: GasPrice, timezone: String?): String {
 }
 
 /**
- * The Profile tab: the user's account, vehicle, transit fare, and last gas price,
- * with buttons to edit them, sign out, and delete the account.
- *
- * @param onEdit Opens the edit screen for a section, filled in from the user.
- * @param onSignOut Signs the user out, from the Sign out dialog or when the session is no longer valid.
- * @param onDeleted Signs the user out after the account is deleted.
+ * The Profile tab: identity header, inset grouped commute settings (vehicle, transit,
+ * gas price), and calm account actions.
  */
 @Composable
 fun ProfileScreen(
@@ -72,12 +83,12 @@ fun ProfileScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         when (val state = viewModel.state) {
             ProfileState.Loading -> CenteredColumn { CircularProgressIndicator() }
             ProfileState.Failed -> CenteredColumn {
-                Text("Couldn't load your profile.")
-                Button(onClick = { viewModel.load(onSignOut) }) { Text("Retry") }
+                Text("Couldn't load your profile.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = { viewModel.load(onSignOut) }, shape = CircleShape) { Text("Retry") }
             }
             is ProfileState.Loaded -> ProfileContent(state.user, viewModel, onEdit)
         }
@@ -87,64 +98,161 @@ fun ProfileScreen(
     ProfileDialogs(viewModel, onSignOut, onDeleted)
 }
 
-// one scrolling column: account, vehicle, transit, gas price, then the account buttons
 @Composable
 private fun ProfileContent(user: User, viewModel: ProfileViewModel, onEdit: (ProfileSection, User) -> Unit) {
+    val tm = MaterialTheme.trailmixColors
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            ProfilePhoto(user.photoUrl, user.name)
-            Column {
-                Text(user.name, style = MaterialTheme.typography.titleLarge)
-                Text(user.email, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        HorizontalDivider()
-        Section("Vehicle", "Edit", { onEdit(ProfileSection.VEHICLE, user) }) {
-            val vehicle = user.vehicle
-            if (vehicle == null) {
-                Text("You don't drive")
-            } else {
-                Text("${vehicle.make} ${vehicle.model}")
-                vehicle.colour?.let { Text(it) }
-                Text(fuelDescription(vehicle))
-            }
-        }
-        Section("Transit", "Edit", { onEdit(ProfileSection.TRANSIT, user) }) {
-            Text(fareDescription(user.transit) ?: "You don't take transit")
-        }
-        if (user.vehicle != null) {
-            Section("Last gas price", "Update", { viewModel.openDialog(ProfileDialog.GAS_PRICE) }) {
-                Text(user.lastGasPrice?.let { gasPriceDescription(it, user.timezone) } ?: "Not set")
-            }
-        }
-        HorizontalDivider()
-        OutlinedButton(onClick = { viewModel.openDialog(ProfileDialog.SIGN_OUT) }, Modifier.fillMaxWidth()) {
-            Text("Sign out")
-        }
-        Button(
-            onClick = { viewModel.openDialog(ProfileDialog.DELETE_ACCOUNT) },
+        Text("Profile", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
+
+        // Identity header card
+        Surface(
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-        ) { Text("Delete account") }
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ProfilePhoto(user.photoUrl, user.name)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(user.name, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+                    Text(user.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        // Inset grouped commute settings card
+        Text(
+            "Commute settings",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column {
+                SettingsSection(
+                    iconRes = R.drawable.ic_mode_drive,
+                    iconTint = tm.drive,
+                    iconBg = tm.driveContainer,
+                    title = "Vehicle",
+                    action = "Edit",
+                    onAction = { onEdit(ProfileSection.VEHICLE, user) },
+                ) {
+                    val vehicle = user.vehicle
+                    if (vehicle == null) {
+                        Text("You don't drive", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Text("${vehicle.make} ${vehicle.model}", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                        val meta = listOfNotNull(vehicle.colour, fuelDescription(vehicle)).joinToString(" \u00B7 ")
+                        Text(meta, style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 66.dp, end = 16.dp),
+                    thickness = Dp.Hairline,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+                SettingsSection(
+                    iconRes = R.drawable.ic_mode_transit,
+                    iconTint = tm.transitFallback,
+                    iconBg = MaterialTheme.colorScheme.primaryContainer,
+                    title = "Transit",
+                    action = "Edit",
+                    onAction = { onEdit(ProfileSection.TRANSIT, user) },
+                ) {
+                    Text(
+                        fareDescription(user.transit) ?: "You don't take transit",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (user.vehicle != null) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 66.dp, end = 16.dp),
+                        thickness = Dp.Hairline,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                    SettingsSection(
+                        iconRes = R.drawable.ic_fuel,
+                        iconTint = tm.warning,
+                        iconBg = tm.warningContainer,
+                        title = "Last gas price",
+                        action = "Update",
+                        onAction = { viewModel.openDialog(ProfileDialog.GAS_PRICE) },
+                    ) {
+                        Text(
+                            user.lastGasPrice?.let { gasPriceDescription(it, user.timezone) } ?: "Not set",
+                            style = MaterialTheme.typography.bodyMedium.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+        OutlinedButton(
+            onClick = { viewModel.openDialog(ProfileDialog.SIGN_OUT) },
+            shape = CircleShape,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+        ) {
+            Text("Sign out", color = MaterialTheme.colorScheme.onSurface)
+        }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            TextButton(onClick = { viewModel.openDialog(ProfileDialog.DELETE_ACCOUNT) }) {
+                Text("Delete account", color = MaterialTheme.colorScheme.error)
+            }
+        }
     }
 }
 
-// a titled block of the profile, with a button beside the title
 @Composable
-private fun Section(
+private fun SettingsSection(
+    @DrawableRes iconRes: Int,
+    iconTint: Color,
+    iconBg: Color,
     title: String,
     action: String,
     onAction: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = onAction) { Text(action) }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            modifier = Modifier.padding(top = 2.dp).size(36.dp).background(iconBg, RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(19.dp),
+            )
         }
-        content()
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                TextButton(onClick = onAction) { Text(action) }
+            }
+            content()
+        }
     }
 }
