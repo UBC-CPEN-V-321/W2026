@@ -7,6 +7,7 @@ import { env } from '../../src/config/env';
 import { SessionModel } from '../../src/models/session.model';
 import { bearer, createSignedInUser } from '../helpers/auth';
 import { failingQuery, useTestDatabase } from '../helpers/db';
+import { setClock } from '../helpers/clock';
 import { decodePolyline } from '../helpers/polyline';
 import { MAX_PRICED_STATIONS, rankBikeStationCandidates, SEEDED_BIKE_STATIONS } from '../../src/services/bike-station.service';
 
@@ -1473,6 +1474,15 @@ function fakeGoogleAt(
 }
 
 describe('Mocked: POST /api/routes/plan transit-only alternatives', () => {
+  // Google's timetables below are at fixed times on 2026-11-30, so "leave now" must be before them
+  beforeEach(() => {
+    setClock('2026-11-30T14:00:00Z'); // 07:00 B.C. time
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   beforeEach(() => {
     jest.spyOn(console, 'info').mockImplementation(() => undefined);
   });

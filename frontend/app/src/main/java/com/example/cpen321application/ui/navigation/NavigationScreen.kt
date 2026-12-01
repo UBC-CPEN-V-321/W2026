@@ -111,8 +111,8 @@ private const val ALERT_COLLAPSED_LINES = 2
  * destination and cancels the trip if they confirm. After a completed trip, a summary shows
  * until **Done**.
  *
- * While the screen is open, [live] polls the backend every 15 s for TransLink's live times (#87): a transit leg's
- * card shows when its bus or train really leaves and how late it is, the arrival moves with it, and service alerts
+ * While the screen is open, [live] keeps a stream open for the TransLink live times the backend pushes (#87): a
+ * transit leg's card shows when its bus or train really leaves and how late it is, the arrival moves with it, and service alerts
  * on the legs ahead show in a banner under the card. When the times aren't live, the card says "Scheduled times,
  * not live".
  *
@@ -159,7 +159,7 @@ private fun ActiveTrip(trips: TripHistoryViewModel, live: LiveUpdatesViewModel, 
     val leg = route?.legs?.get(legIndex)
     val line = remember(leg) { leg?.let(::LegLine) }
     val position = line?.let { l -> here?.let { linePosition(l.points, it) } }
-    PollLiveUpdates(live, trip.id, legIndex, onUnauthorized)
+    StreamLiveUpdates(live, trip.id, legIndex, onUnauthorized)
     val update = live.update
 
     if (route != null && line != null) {
@@ -201,13 +201,13 @@ private fun ActiveTrip(trips: TripHistoryViewModel, live: LiveUpdatesViewModel, 
     }
 }
 
-// polls the backend for live times while the screen is started, from the current leg; a new leg asks again at once
+// keeps the backend's live update stream open while the screen is started, from the current leg; a new leg reopens it
 @Composable
-private fun PollLiveUpdates(live: LiveUpdatesViewModel, tripId: String, legIndex: Int, onUnauthorized: () -> Unit) {
+private fun StreamLiveUpdates(live: LiveUpdatesViewModel, tripId: String, legIndex: Int, onUnauthorized: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latestOnUnauthorized by rememberUpdatedState(onUnauthorized)
     LaunchedEffect(live, tripId, legIndex, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { live.poll(tripId, legIndex) { latestOnUnauthorized() } }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { live.stream(tripId, legIndex) { latestOnUnauthorized() } }
     }
 }
 
