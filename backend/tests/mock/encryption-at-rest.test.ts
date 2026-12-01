@@ -54,6 +54,7 @@ async function saveEverything(): Promise<{ token: string; userId: string; tripId
 describe('Mocked: user data at rest', () => {
   // Mocked behavior: Google accepts the sign-in
   // Input: a user signs in, saves a profile, gas price, preferences, a spot named after their home and a trip
+  // Expected status code: 200 or 201 for each request
   // Expected behavior: the stored MongoDB documents contain no email, name, label, place ID, coordinate or route
   // Expected output: only ids, ownership, status, readable times and sealed values in the raw documents
   test('Stores no personal data in plaintext', async () => {
