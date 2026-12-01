@@ -14,6 +14,7 @@ import com.example.cpen321application.data.TripStatus
 import com.example.cpen321application.testing.AppDriver
 import com.example.cpen321application.testing.HISTORY_TAB
 import com.example.cpen321application.testing.TestTrips
+import com.example.cpen321application.ui.main.TRIP_HISTORY_FAILED
 import java.time.Duration
 import java.time.Instant
 import org.junit.After
@@ -52,6 +53,7 @@ class TripHistoryTest {
 
     @After
     fun tearDown() {
+        app.setNetworkEnabled(true) // in case loadingFailureOffersRetry stopped early
         app.close()
         trips.deletePlanned()
     }
@@ -95,6 +97,19 @@ class TripHistoryTest {
 
         app.waitFor(row(planned.origin.label))
         rule.onNodeWithText(NO_COMPLETED_TRIPS).assertIsDisplayed()
+    }
+
+    /** View trip history, failure 2b: loading fails without a connection, and Retry loads the trips once it's back. */
+    @Test
+    fun loadingFailureOffersRetry() {
+        val planned = trips.planned("history retry")
+        app.setNetworkEnabled(false)
+        openHistory()
+
+        app.waitFor(hasText(TRIP_HISTORY_FAILED))
+        app.setNetworkEnabled(true)
+        rule.onNodeWithText("Retry").performClick()
+        app.waitFor(row(planned.origin.label))
     }
 
     /** View trip history, failure 2a: an account with no trips sees "No trips yet." */
