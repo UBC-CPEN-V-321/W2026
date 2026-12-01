@@ -1,18 +1,30 @@
 package com.example.cpen321application.ui.main
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.cpen321application.data.Trip
 import com.example.cpen321application.data.TripLeg
 import com.example.cpen321application.data.TripStatus
+import com.example.cpen321application.ui.theme.tabular
+import com.example.cpen321application.ui.theme.trailmixColors
 import java.time.Duration
 import java.util.Locale
 
@@ -20,12 +32,6 @@ private const val METERS_PER_KM = 1000.0
 
 /**
  * The totals for a History period, from its completed trips only.
- *
- * @property waitingSeconds Time between legs, like waiting at a stop for the bus. Each leg only
- *   counts time spent moving, so a gap between one leg's arrival and the next one's departure is
- *   time spent waiting. Trips saved before CP2 have no leg times, so they add no waiting.
- * @property savedVsDrivingCents What driving the whole way would have cost minus what the trips
- *   cost, over trips that know their driving cost. Negative when they cost more than driving.
  */
 internal data class TripTotals(
     val tripCount: Int,
@@ -63,49 +69,108 @@ internal fun calculateTripTotals(trips: List<Trip>): TripTotals {
     )
 }
 
-// the gaps between each leg's arrival and the next leg's departure, where a missing time or an overlap adds nothing
 private fun waitingSeconds(legs: List<TripLeg>): Long = legs.zipWithNext { leg, next ->
     val arrived = leg.arriveAt
     val departs = next.departAt
     if (arrived == null || departs == null) 0L else Duration.between(arrived, departs).seconds.coerceAtLeast(0L)
 }.sum()
 
-/** Shows the period's totals above the History list, or that it has no completed trips. */
+/** Crisp 2×2 KPI summary grid for the period's completed trips. */
 @Composable
 internal fun TripTotalsHeader(trips: List<Trip>) {
     val totals = calculateTripTotals(trips)
     if (totals.tripCount == 0) {
-        Text("No completed trips in this period.")
+        EmptyStateCard("No completed trips in this period.")
         return
     }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val tm = MaterialTheme.trailmixColors
+    val savingsColor = when {
+        totals.savedVsDrivingCents > 0 -> tm.savings
+        totals.savedVsDrivingCents < 0 -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column {
             val tripWord = if (totals.tripCount == 1) "trip" else "trips"
-            Text("Totals from ${totals.tripCount} completed $tripWord", style = MaterialTheme.typography.titleMedium)
-            Text("Cost: ${formatCents(totals.costCents)}")
-            Detail(
-                "Fuel ${formatCents(totals.fuelCents)} · Parking ${formatCents(totals.parkingCents)} · " +
-                    "Fares ${formatCents(totals.fareCents)}",
+            Text(
+                "Totals from ${totals.tripCount} completed $tripWord",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             )
-            Text("Distance: ${formatKm(totals.distanceMeters)}")
-            Detail(byMode(totals.distanceByMode, ::formatKm).joinToString(" · "))
-            Text("Time: ${formatDuration(totals.durationSeconds)}")
-            val waiting = "Waiting ${formatDuration(totals.waitingSeconds)}"
-            Detail((byMode(totals.durationByMode, ::formatDuration) + waiting).joinToString(" · "))
-            Text("Saved vs driving: ${formatCents(totals.savedVsDrivingCents)}")
+            HorizontalDivider(thickness = Dp.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                MetricCell(
+                    label = "Cost",
+                    value = formatCents(totals.costCents),
+                    detail = "Fuel ${formatCents(totals.fuelCents)} \u00B7 Parking ${formatCents(totals.parkingCents)} \u00B7 Fares ${formatCents(totals.fareCents)}",
+                    modifier = Modifier.weight(1f),
+                )
+                VerticalDivider(
+                    modifier = Modifier.fillMaxHeight(),
+                    thickness = Dp.Hairline,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+                MetricCell(
+                    label = "Saved vs driving",
+                    value = formatCents(totals.savedVsDrivingCents),
+                    valueColor = savingsColor,
+                    detail = if (totals.savedVsDrivingCents >= 0) "vs driving alone" else "more than driving",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            HorizontalDivider(thickness = Dp.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                val waiting = "Waiting ${formatDuration(totals.waitingSeconds)}"
+                MetricCell(
+                    label = "Time",
+                    value = formatDuration(totals.durationSeconds),
+                    detail = (byMode(totals.durationByMode, ::formatDuration) + waiting).joinToString(" \u00B7 "),
+                    modifier = Modifier.weight(1f),
+                )
+                VerticalDivider(
+                    modifier = Modifier.fillMaxHeight(),
+                    thickness = Dp.Hairline,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+                MetricCell(
+                    label = "Distance",
+                    value = formatKm(totals.distanceMeters),
+                    detail = byMode(totals.distanceByMode, ::formatKm).joinToString(" \u00B7 ").ifEmpty { "\u2014" },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }
 
-/** A small grey line of detail, like a total's breakdown or a History row's modes. */
+@Composable
+private fun MetricCell(
+    label: String,
+    value: String,
+    detail: String,
+    modifier: Modifier = Modifier,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+) {
+    Column(modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.headlineSmall.tabular(), color = valueColor)
+        Text(detail, style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** A small muted line of detail, like a History row's modes. */
 @Composable
 internal fun Detail(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-// one "Driving 1h 5m" part per mode, in a fixed order
 private fun byMode(amounts: Map<String, Long>, format: (Long) -> String) =
     amounts.toSortedMap().map { (mode, amount) -> "${mode.toModeLabel()} ${format(amount)}" }
 
-// e.g. "12.3 km"
 private fun formatKm(meters: Long) = String.format(Locale.getDefault(), "%.1f km", meters / METERS_PER_KM)

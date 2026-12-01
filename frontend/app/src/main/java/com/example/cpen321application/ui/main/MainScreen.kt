@@ -1,28 +1,36 @@
 package com.example.cpen321application.ui.main
 
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Place
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.cpen321application.R
 
 /** The routes inside Main. */
 object MainRoutes {
@@ -33,11 +41,13 @@ object MainRoutes {
 }
 
 /** One of the nav bar's tabs. */
-enum class Tab(val route: String, val label: String, val icon: ImageVector) {
-    MAP(MainRoutes.MAP, "Map", Icons.Filled.Place),
-    HISTORY(MainRoutes.HISTORY, "History", Icons.Filled.DateRange),
-    PROFILE(MainRoutes.PROFILE, "Profile", Icons.Filled.Person),
+enum class Tab(val route: String, val label: String, @DrawableRes val iconRes: Int) {
+    MAP(MainRoutes.MAP, "Map", R.drawable.ic_nav_map),
+    HISTORY(MainRoutes.HISTORY, "History", R.drawable.ic_nav_history),
+    PROFILE(MainRoutes.PROFILE, "Profile", R.drawable.ic_nav_profile),
 }
+
+private const val TAB_FADE_MS = 160
 
 /**
  * The signed-in app: the Map, History, and Profile tabs with the nav bar below them.
@@ -45,12 +55,6 @@ enum class Tab(val route: String, val label: String, val icon: ImageVector) {
  * Map is the start, so Back there exits the app, and Back on another tab returns to
  * Map. Each tab keeps its place when the user switches away and back. The bar is
  * hidden on the edit screens.
- *
- * @param map The Map tab, for finding places and planning a commute.
- * @param history The History tab, with the trip history and commute insights, called with a function that opens Map.
- * @param profile The Profile tab, called with a function that opens the edit screen.
- * @param editProfile The Edit vehicle or Edit transit screen, called with a function that returns to Profile.
- * @param snackbar Messages shown above the nav bar on every tab.
  */
 @Composable
 fun MainScreen(
@@ -64,6 +68,7 @@ fun MainScreen(
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             val tab = Tab.entries.firstOrNull { it.route == currentRoute }
@@ -73,6 +78,8 @@ fun MainScreen(
         NavHost(
             navController,
             startDestination = MainRoutes.MAP,
+            enterTransition = { fadeIn(tween(TAB_FADE_MS)) },
+            exitTransition = { fadeOut(tween(TAB_FADE_MS)) },
             modifier = Modifier.padding(padding).consumeWindowInsets(padding), // so screens don't pad the bars twice
         ) {
             composable(MainRoutes.MAP) { map() }
@@ -83,17 +90,44 @@ fun MainScreen(
     }
 }
 
-// the nav bar, with the selected tab highlighted; tapping the tab the user is on does nothing
+// Flat surface bar with a crisp hairline top edge and subtle Pacific Cedar active pill
 @Composable
 private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
-    NavigationBar {
-        Tab.entries.forEach { tab ->
-            NavigationBarItem(
-                selected = tab == selected,
-                onClick = { if (tab != selected) onSelect(tab) },
-                icon = { Icon(tab.icon, contentDescription = null) }, // the label below names it
-                label = { Text(tab.label) },
+    Column {
+        HorizontalDivider(thickness = Dp.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+        ) {
+            val itemColors = NavigationBarItemDefaults.colors(
+                selectedIconColor = MaterialTheme.colorScheme.primary,
+                selectedTextColor = MaterialTheme.colorScheme.primary,
+                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Tab.entries.forEach { tab ->
+                val isSelected = tab == selected
+                NavigationBarItem(
+                    selected = isSelected,
+                    onClick = { if (!isSelected) onSelect(tab) },
+                    icon = {
+                        Icon(
+                            painter = painterResource(tab.iconRes),
+                            contentDescription = null, // the label below names it
+                            modifier = Modifier.size(22.dp),
+                        )
+                    },
+                    label = {
+                        Text(
+                            tab.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        )
+                    },
+                    colors = itemColors,
+                )
+            }
         }
     }
 }

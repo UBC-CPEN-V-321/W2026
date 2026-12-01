@@ -3,6 +3,7 @@ package com.example.cpen321application.ui.profile
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -17,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.io.IOException
 import java.net.URL
@@ -25,20 +27,23 @@ import kotlinx.coroutines.withContext
 
 private const val PHOTO_TIMEOUT_MS = 5_000
 private const val MAX_INITIALS = 2
-private val PHOTO_SIZE = 72.dp
+private val PHOTO_SIZE = 60.dp
 
 /** The first letters of up to two words of [name], e.g. "Ada Lovelace" as "AL". */
 fun initials(name: String): String =
     name.split(' ').filter { it.isNotBlank() }.take(MAX_INITIALS).joinToString("") { it.first().uppercase() }
 
 /**
- * The user's Google profile photo in a circle. Shows their initials in a coloured
- * circle instead while it loads, when there's no photo, or when it fails to load.
+ * The user's Google profile photo in a circle with a crisp hairline ring. Shows initials
+ * while it loads, when there's no photo, or when it fails to load.
  */
 @Composable
 fun ProfilePhoto(photoUrl: String?, name: String) {
     val photo by produceState<ImageBitmap?>(null, photoUrl) { value = photoUrl?.let { loadPhoto(it) } }
-    val modifier = Modifier.size(PHOTO_SIZE).clip(CircleShape)
+    val modifier = Modifier
+        .size(PHOTO_SIZE)
+        .clip(CircleShape)
+        .border(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant, CircleShape)
     val loaded = photo
     if (loaded != null) {
         Image(loaded, contentDescription = "Profile photo", modifier = modifier, contentScale = ContentScale.Crop)
@@ -53,7 +58,6 @@ fun ProfilePhoto(photoUrl: String?, name: String) {
     }
 }
 
-// null when the photo can't be downloaded or isn't an image, so the initials stay
 private suspend fun loadPhoto(url: String): ImageBitmap? = withContext(Dispatchers.IO) {
     try {
         val connection = URL(url).openConnection()
