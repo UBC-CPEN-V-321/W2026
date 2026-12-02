@@ -52,7 +52,7 @@ internal fun GroupSettingsScreen(summary: GroupExpenseSummary, selfId: String, b
     if (removing != null) GroupMembershipConfirmation(
         title = tf("Remove %1\$s?", removing.displayName),
         message = t("They will lose access to this group. Saved expenses and items already claimed will be kept."),
-        confirmLabel = if (busy) t("Removing…") else t("Remove member"), busy = busy, error = error,
+        labels = ConfirmationLabels(if (busy) t("Removing…") else t("Remove member")), busy = busy, error = error,
         onConfirm = { actions.onRemoveMember(removing.id) }, onDismiss = { removingId = null },
     )
     if (leaving) LeaveGroupConfirmation(summary.group.name, isOwner, busy, error, actions.onLeave) { leaving = false }

@@ -84,10 +84,7 @@ internal fun LedgerApp(
     cloudSaves.onSessionExpired = { navigation.endSession() }
     val scrollState = rememberScrollState()
     var groupHomeRevision by rememberSaveable { mutableIntStateOf(0) }
-    val clearInvitation = {
-        navigation.pastedInvitation = null
-        onInvitationHandled()
-    }
+    val clearInvitation = { navigation.pastedInvitation = null; onInvitationHandled() }
     val openExpenses = { clearInvitation(); navigation.section = AppSection.Expenses }
     RefreshSavedSession(navigation)
     CloudSaveSession(navigation, cloudSaves, localCount = ledger.records.size)

@@ -16,24 +16,26 @@ internal fun LeaveGroupConfirmation(
     if (isOwner) {
         GroupMembershipConfirmation(
             title = t("Delete group?"),
-            dismissLabel = t("No"),
-            confirmLabel = if (busy) t("Deleting…") else t("Yes"),
+            labels = ConfirmationLabels(if (busy) t("Deleting…") else t("Yes"), t("No")),
             busy = busy, error = error, onConfirm = onConfirm, onDismiss = onDismiss,
         )
     } else {
         GroupMembershipConfirmation(
             title = tf("Leave %1\$s?", groupName),
             message = t("You will no longer see this group or access its expenses. Saved expenses and items already claimed will be kept."),
-            confirmLabel = if (busy) t("Leaving…") else t("Confirm leave"),
+            labels = ConfirmationLabels(if (busy) t("Leaving…") else t("Confirm leave")),
             busy = busy, error = error, onConfirm = onConfirm, onDismiss = onDismiss,
         )
     }
 }
 
+/** Button texts of a membership confirmation; [confirm] is shown in the error color. */
+internal data class ConfirmationLabels(val confirm: String, val dismiss: String = t("Cancel"))
+
 @Composable
 internal fun GroupMembershipConfirmation(
-    title: String, message: String? = null, confirmLabel: String, busy: Boolean, error: String?,
-    onConfirm: () -> Unit, onDismiss: () -> Unit, dismissLabel: String = t("Cancel"),
+    title: String, message: String? = null, labels: ConfirmationLabels, busy: Boolean, error: String?,
+    onConfirm: () -> Unit, onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -46,9 +48,9 @@ internal fun GroupMembershipConfirmation(
         },
         confirmButton = {
             BarButton(onClick = onConfirm, enabled = !busy) {
-                Text(confirmLabel, color = MaterialTheme.colorScheme.error)
+                Text(labels.confirm, color = MaterialTheme.colorScheme.error)
             }
         },
-        dismissButton = { BarButton(onClick = onDismiss, enabled = !busy) { Text(dismissLabel) } },
+        dismissButton = { BarButton(onClick = onDismiss, enabled = !busy) { Text(labels.dismiss) } },
     )
 }
