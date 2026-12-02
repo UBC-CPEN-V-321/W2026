@@ -8,6 +8,7 @@
 
 | Change Date | Modified Sections | Rationale |
 | --- | --- | --- |
+| 2026-12-02 | 1 | Project Description: improve phrasing. |
 | 2026-11-28 | 2.4, 2.5, 3.7 | UC-01: selecting a document stages it locally. Extract with OpenAI submits it for recognition, and Confirm import saves the reviewed entry. |
 | 2026-11-28 | 2.1, 2.3, 2.4, 2.6, 3.1, 3.3–3.6, 3.8 | Bank statements, including CSV files, are now read by OpenAI instead of the on-device CSV parser and the backend PDF parser, so the PDF.js dependency and statement-preview route are gone. NFR-3 no longer lists CSV import as an offline action. |
 | 2026-11-28 | 3.7 | Added User lifelines and user-facing interactions to the UC-03 and UC-04 sequence diagrams. |
@@ -34,66 +35,60 @@
 | 2026-11-02 | 2.2, 3.1, 3.6, 3.7, 3.9 | Redrew all seven figures from the implementation. The CP1 figures were proposals that no longer matched the code: the use case diagram lacked several use cases, the dependency diagram placed Expense Management in the backend and omitted Group and Invitation Management, and the sequence diagrams used interfaces that do not exist. The sequence diagrams now use only the components and interfaces in the dependency diagram, as the course requires. |
 
 ## 1. Project Description
-Ledger is a native Android application for students, roommates, and friends who need personal expense records and shared-expense coordination. Personal Account Management supports manual entry, statement import, receipt recognition, duplicate review, historical currency conversion, and manual cloud saves. Expense Group Management supports invitations, membership management, shared expenses with several split methods, and live updates. With Let's Go Dutch, signed-in users can copy a personal expense into a group to split it with other members. They can also save their own share of a group expense as a new entry in their personal spending ledger.
-
-Personal records are kept on the device. Signed-in users can manually save their ledger to one of three cloud slots or restore a saved copy to replace their device ledger. They can also copy a personal expense into a group or record their share of a group expense in their personal ledger. These are one-time copies: changes made later do not carry over, and cloud saves do not automatically sync or merge records.
+Ledger is an Android application for students, roommates, and friends who need personal expense records and shared-expense coordination. Personal accounting supports manually entering transactions, bank statement import, receipt recognition, smart transaction de-duplication, currency conversion, and cloud saves for records. Expense Groups support invitations, membership management, expense distributing with several split methods. Users can further use Let's Go Dutch feature to settle several entries from one transaction live with other group members. Users can also import a personal expense into a group and export a group expense transaction to personal expense. Signed-in users can manually save their ledger to one of three cloud slots or restore a saved copy to replace their device ledger.
 
 ## 2. Requirements Specification
 
-### 2.1. Features and Current Scope
+### 2.1. Features
 
-| Feature | Implemented scope | Planned extension |
-| --- | --- | --- |
-| **Authentication and Account Management** — supporting functionality | Username/password and Google registration and sign-in; explicit linking of Google to an existing account; viewing and editing the profile (display name, cropped profile photo, password); revocable sessions; sign-out. | Per-account quotas for paid document recognition. |
-| **Feature 1 — Personal Account Management** | Local income/expense entry, editing and deletion; optional OpenAI recognition of receipts and CSV/PDF statements for signed-in users; editable import review; duplicate suggestions; historical FX quotes and local conversion; three named manual whole-ledger cloud save slots per account. | Automatic cloud synchronization and merging edits from several devices. |
-| **Feature 2 — Expense Group Management** | Create and list groups; generate, preview, and accept invitations; rename groups; leave a group; owner removal of members and group deletion; create, edit, and delete shared expenses, entered by hand or from a receipt photo or file through **Add a bill**; tax and tip on every split; Equal, Percentage, and Custom amounts (with an optional meal calculator for 5% GST and individual pretax tips); spending totals and allocated shares; live updates when members or expenses change; sharing a personal expense to groups and importing one's own share (UC-03). | Repayments and net balances, group currency conversion, and settlement-based archival. |
-| **Feature 3 — Let's Go Dutch** | Start a split session from a reviewed itemized receipt, typed or recognized through **Add a bill**; claim and release item units; tax and tip shared in proportion to claimed items; live allocation updates; reconnect recovery; owner finalization into one group expense. | None. |
-
-Personal Account Management and expense groups support CAD, USD, EUR, GBP, CNY, JPY, AUD, HKD, SGD, KRW, MXN, and INR. They also support multiple language, including English, Chinese, French.
+| Feature | Scope |
+| --- | --- |
+|**Authentication and Account Management**| Username/password and Google authentication and sign-in; Viewing and editing user profile; Sign-out; Delete account. |
+| **Feature 1 — Personal Expense Tracking** | Create/Read/Update/Delete (CRUD) transactions; LLM-based recognition and import of receipts and bank statements; Smart duplicate transaction detection ; Currency conversion. |
+| **Feature 2 — Group Expense Tracking** | CRUD expense groups; Invite/accept people to the group; CRUD group expenses (manually or from receipt/statement recognition; Three splitting methods (Equal split, Custom amounts, byPercentage); Live updates when members or expenses change; importing from and exporting to personal expenses to groups. |
+| **Feature 3 — Let's Go Dutch (Live expense settlement)** | Start a split session from a   manually input transaction or recognized receipt with multiple items; Claim and release item units; Live allocation updates; Reconnect recovery; Owner finalization into one group expense. |
 
 ### 2.2. Use Case Diagram
-
-Figure 1 shows every use case in Section 2.4, its actors, and the external systems involved. It means personal bookkeeping, while authentication/account profiles are supporting functionality. Feature 2 is **Expense Group Management** and Feature 3 is **Let's Go Dutch**.
 
 ![Ledger use case diagram](images/requirements-and-design/use-case-diagram.png)
 
 ### 2.3. Actors
 
-| Actor | Responsibility and access |
+| Actor | Description |
 | --- | --- |
-| **User** | A person using Ledger, with or without an account can use the installation-local Personal Account Management feature and choose to register or sign in. |
-| **Authenticated User** | A user with a valid Ledger account, can view and edit account information, use cloud saves and document recognition, create/list their groups, and preview or accept an invitation. |
-| **Group Member** | An Authenticated User included in an active group can view its expenses, create expenses, share a personal expense to the group, import their own share, generate invitations, rename the group, leave the group, and claim or release receipt items in a split session. They can edit or delete a shared expense they created. |
-| **Group Owner** | Group owner can remove members, delete the group, edit or delete any expense in it, and start and finalize split sessions. Leaving as the owner deletes the group.|
-| **Google Authentication** | Provides Google identity evidence verified by User Management. Ledger issues its own session after verification. |
-| **OpenAI Document Recognition** | Extracts transaction suggestions from explicitly submitted images, PDFs and CSV files. For a single receipt, it returns the total and item details used to prefill the group split form. |
-| **Exchange-rate Service (Frankfurter / ECB)** | Supplies historical exchange-rate quotes. Expense Management uses those quotes to calculate reporting-currency amounts on Android. |
+| **User** | A person using Ledger with or without an account. |
+| **Authenticated User** | A User logged in using a Ledger account. |
+| **Group Member** | An Authenticated User who joined an expense group. |
+| **Group Owner** | An Authenticated User who created an expense group. |
+| **Google Authentication** | Provides Google identity evidence verified by User Management. |
+| **OpenAI Document Recognition** | Extracts transaction entries from submitted images, PDFs and CSV files. |
+| **Exchange-rate Service (Frankfurter / ECB)** | Supplies real-time and historial exchange-rate quotes. |
 
 ### 2.4. Use Case Descriptions
 
-#### Authentication and Account Management — Supporting Functionality
+#### Authentication and Account Management
 
 | Use case | Description |
 | --- | --- |
-| **Sign In** | Sign in with a Ledger username and password, or with Google. The app then returns to My Expenses, or continues an invitation that was waiting for sign-in. |
-| **Register an Account** | Create an account with a username (3–30 letters, digits, dots, hyphens or underscores) and a password of 8–128 characters, entered twice. A first-time Google user either sets a username and password for a new account, or links an existing Ledger account by entering its username and password. Each username and Google identity can belong to only one account. |
-| **Edit Account Information** | Change the profile photo (take or choose a picture, then crop it), the display name, the optional email and phone number, and the password. Changing the email or password needs the current password, or a Google confirmation for an account without one, and signs out the user's other devices. |
-| **Sign Out** | Log out from Me. If the device holds personal records, the app first asks whether to save them to a cloud slot or delete them from the device. The local session is cleared and the server session is revoked; if the network is unavailable, the server session simply expires. |
-| **Delete Account** | A signed-in user deletes their Ledger account from the Account page after confirming a warning. The account, its sessions, its cloud saves and the transactions on the device are removed. The user leaves every group, and shared bills stay with the remaining members. A group they own passes to the next member, or is deleted if no one is left. |
+| **Sign In** | Sign in with a Ledger username and password, or with Google. |
+| **Register an Account** | Create an account with a username and a password. A first-time Google user either sets a username and password for a new account, or links an existing Ledger account by entering its username and password. |
+| **Edit Account Information** | Change the profile photo, displayed name, email and phone number, and the password. |
+| **Sign Out** | Log out from current account. |
+| **Delete Account** | A signed-in user deletes their Ledger account from the Account page after confirming a warning. |
 
 #### Feature 1 — Personal Account Management
 
 | Use case | Description |
 | --- | --- |
-| **Import a Receipt (UC-01)** | While signed in, choose **Add a bill**, then take a receipt photo or choose an image or PDF. Images are compressed on the device to 5 MiB; PDFs can be up to 20 MB. After the user taps **Extract with OpenAI**, the backend sends the document to OpenAI Document Recognition, which returns the transaction and, for a single receipt, its items, tax and tip. The user checks and corrects the result before anything is saved: a personal bill is saved to the device after confirmation, and a group bill opens the group expense form with the receipt filled in. |
-| **Import a Bank Statement** | While signed in, choose a CSV or PDF statement and click **Extract with OpenAI**. OpenAI Document Recognition reads the rows, whatever the bank or column layout. Up to 200 rows appear for review; only the selected, valid rows are saved. |
-| **Manually Add an Entry** | Enter an income or expense with amount, currency, date, merchant, category and optional notes. The form points out invalid fields, and the entry is saved on the device. |
-| **Edit Personal Record** | Open a record to change its amount, currency, date, merchant, category or notes, then save. A revision check stops an edit from overwriting a newer version. A record already shared to a group is a separate copy, so later edits do not reach the group. |
-| **Delete Personal Record** | Delete a record from its screen, or select several and delete them together after confirmation. Deleted records are removed from the device. A copy already shared to a group stays in the group. |
-| **Resolve Duplicate Candidates (UC-02)** | Extends **Import a Bank Statement** and **Import a Receipt**. A row that matches an existing record or another row in the same import is marked as a possible duplicate, with the matching amount, date and merchant shown. The user skips the row or chooses to keep it anyway; the import cannot be confirmed until every flagged row is decided. |
-| **Convert Currency** | Choose a reporting currency. Each record is converted with the latest Frankfurter (ECB) rate on or before its date, and keeps its original amount, the rate, the rate date and the source. Saved rates keep working offline. |
-| **Save a Cloud Backup** | A signed-in user saves the whole device ledger to one of three named cloud slots, and can rename, overwrite or delete a save. Each save has a revision, so two devices cannot silently overwrite the same slot. |
-| **Load a Cloud Backup** | Choose a save and confirm to replace the ledger on this device with it. Records not saved to the cloud are lost; the save itself stays in the account. |
+| **Import a Receipt (UC-01)** | Select or take a receipt image, send  it to OpenAI Document Recognition, which returns the transaction with its merchant, date, items, amount, currency, and category. |
+| **Import a Bank Statement** | Choose a bank statement and send it to OpenAI Document Recognition, which returns all transactions listed within the statement with merchant, date, items, amount, currency, and category. |
+| **Manually Add an Entry** | Enter a transaction with amount, currency, date, merchant, category and optional notes. |
+| **Edit Personal Record** | Open a record to change its amount, currency, date, merchant, category or notes, then save. |
+| **Delete Personal Record** | Delete one or multiple previously recorded transaction from My Expenses. |
+| **Resolve Duplicate Candidates (UC-02)** | Transactions that match existing transaction records or other transactions in the same import is marked as a possible duplicate. The user can choose to skip the row or choose to keep it anyway. |
+| **Convert Currency** | Choose a reporting currency. Each record is converted with the latest Frankfurter (ECB) rate on or before its date, and keeps its original amount. |
+| **Save a Cloud Backup** | Save transactions recorded in My Expenses to one of three cloud slots. |
+| **Load a Cloud Backup** | Choose a saved cloud record and confirm to replace transactions in current My Expenses section on the device with it. |
 
 #### Feature 2 — Expense Group Management
 
