@@ -24,7 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The max walk chip in Planning, e.g. "Walk ≤ 10 min ▾". */
+// the max walk chip in Planning, e.g. "Walk ≤ 10 min ▾"
 private fun walkChip(minutes: Int) = hasText("Walk ≤ $minutes min", substring = true) and hasClickAction()
 
 /**

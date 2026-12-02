@@ -42,7 +42,7 @@ const val E2E_LOAD_TIMEOUT_MS = 15_000L
 /** The Planner calls Google Routes several times. */
 const val E2E_PLAN_TIMEOUT_MS = 30_000L
 
-/** How long the device may take to get its connection back after airplane mode. */
+// how long the device may take to get its connection back after airplane mode
 private const val RECONNECT_TIMEOUT_MS = 30_000L
 private const val RECONNECT_POLL_MS = 500L
 
@@ -64,7 +64,7 @@ val E2E_ROUTE_ROW = hasClickAction() and (
         hasText("Fewer transfers") or hasText("Less walking") or hasText("Alternative")
     )
 
-/** The fuel consumption [resetE2eAccount] gives a car it has to put back. */
+// the fuel consumption resetE2eAccount gives a car it has to put back
 private const val BASELINE_LITRES_PER_100_KM = 8.0
 
 /**
