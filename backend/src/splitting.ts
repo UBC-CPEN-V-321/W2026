@@ -65,26 +65,25 @@ function adjustedShares(totalCents: number, input: { userId: string; adjustment?
   return shares;
 }
 
-/** Round each person's GST, extra tax and pretax tip independently, half up to cents. */
+/** Round each person's GST and pretax tip independently, half up to cents. */
 export function calculateMeal(value: unknown, memberIds: readonly string[], digits = 2) {
-  const input = value as { tipRate?: unknown; members?: unknown } | null;
-  const tipRate = parsePercentage(input?.tipRate);
+  const input = value as { members?: unknown } | null;
   if (!Array.isArray(input?.members) || input.members.length < 1 || input.members.length > MAX_PARTICIPANTS) {
     throw new MoneyInputError('Select between 1 and 100 members.');
   }
   const seen = new Set<string>();
   const members = input.members.map((raw: unknown) => {
-    const m = raw as { userId?: unknown; subtotal?: unknown; extraTaxRate?: unknown } | null;
+    const m = raw as { userId?: unknown; subtotal?: unknown; tipRate?: unknown } | null;
     if (!m || typeof m.userId !== 'string' || !memberIds.includes(m.userId) || seen.has(m.userId)) throw new MoneyInputError('Choose unique group members.');
     seen.add(m.userId);
-    return { userId: m.userId, subtotal: parseMoney(m.subtotal, true, digits), extraRate: parsePercentage(m.extraTaxRate) };
+    return { userId: m.userId, subtotal: parseMoney(m.subtotal, true, digits), tipRate: parsePercentage(m.tipRate) };
   }).sort((a, b) => a.userId < b.userId ? -1 : 1);
   let subtotalCents = 0;
   let taxCents = 0;
   let tipCents = 0;
   const shares = members.map(m => {
-    const tax = Number((BigInt(m.subtotal) * 500n + 5000n) / 10000n) + Number((BigInt(m.subtotal) * BigInt(m.extraRate) + 5000n) / 10000n);
-    const tip = Number((BigInt(m.subtotal) * BigInt(tipRate) + 5000n) / 10000n);
+    const tax = Number((BigInt(m.subtotal) * 500n + 5000n) / 10000n);
+    const tip = Number((BigInt(m.subtotal) * BigInt(m.tipRate) + 5000n) / 10000n);
     subtotalCents += m.subtotal; taxCents += tax; tipCents += tip;
     return { userId: m.userId, amountCents: m.subtotal + tax + tip };
   });
@@ -94,7 +93,7 @@ export function calculateMeal(value: unknown, memberIds: readonly string[], digi
   }
   const rateText = (basisPoints: number) => formatMinorUnits(basisPoints);
   return { subtotalCents, taxCents, tipCents, amountCents, shares,
-    customCalculation: { tipRate: rateText(tipRate), members: members.map(m => ({ userId: m.userId, subtotal: formatMinorUnits(m.subtotal, digits), extraTaxRate: rateText(m.extraRate) })) } };
+    customCalculation: { members: members.map(m => ({ userId: m.userId, subtotal: formatMinorUnits(m.subtotal, digits), tipRate: rateText(m.tipRate) })) } };
 }
 
 export function splitBill(totalCents: number, mode: unknown, input: unknown, memberIds: readonly string[], digits = 2): Share[] {

@@ -146,7 +146,9 @@ internal fun BillPrefillNotes(bill: BillPrefill, currency: String) {
         Text(tf("This receipt is in %1\$s but the group uses %2\$s. Amounts are not converted; check them before saving.", bill.currency, currency),
             color = MaterialTheme.colorScheme.error, modifier = Modifier.fillMaxWidth())
     }
-    bill.warnings.distinct().forEach { warning ->
+    bill.warnings.distinct().filterNot {
+        it.startsWith("Receipt items total ", ignoreCase = true) && it.contains("subtotal stated as", ignoreCase = true)
+    }.forEach { warning ->
         Text(tf("Review: %1\$s", t(warning)), style = MaterialTheme.typography.bodyMedium)
     }
 }

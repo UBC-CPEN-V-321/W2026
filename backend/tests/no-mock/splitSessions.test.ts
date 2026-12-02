@@ -557,6 +557,12 @@ describe('Unmocked: POST /api/split-sessions/:sessionId/finalize', () => {
       .send({ description: 'Changed', amount: '1.00', paidBy: ownerId, splitMode: 'equal', shares: [{ userId: ownerId }], revision: 0 });
     expect(edit.status).toBe(409);
     expect((await claim(sessionId, 'fries-1', ownerAuth, { action: 'unclaim', version: 5, operationKey: 'post-finalize-00001' })).status).toBe(409);
+    const billUrl = `/api/groups/${groupId}/expenses/${final.body.expense.id}`;
+    expect((await request(app).delete(`${billUrl}?revision=0`).set('Authorization', memberAuth)).status).toBe(403);
+    expect((await request(app).delete(`${billUrl}?revision=0`).set('Authorization', ownerAuth)).status).toBe(204);
+    expect((await finalize(sessionId, 4, 'finalize-op-000002')).status).toBe(200);
+    expect((await snapshot()).body.expenses).toEqual([]);
+    expect((await request(app).get(`${billUrl}/personal-entry`).set('Authorization', memberAuth)).status).toBe(404);
   });
 
   // Input: the paying member claims an item and leaves the group; the owner then finalizes

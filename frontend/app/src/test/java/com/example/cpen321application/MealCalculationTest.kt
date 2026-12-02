@@ -4,23 +4,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MealCalculationTest {
-    @Test fun mealUsesIndividualExtraRatesAndPretaxTips() {
-        val result = calculateMeal(MealCalculation("15", listOf(MealMember("a", 2000), MealMember("b", 3000, "10"))))!!
+    @Test fun mealUsesIndividualPretaxTips() {
+        val result = calculateMeal(MealCalculation(listOf(MealMember("a", 2000, "15"), MealMember("b", 3000, "10"))))!!
         assertEquals(5000L, result.subtotal)
-        assertEquals(550L, result.tax)
-        assertEquals(750L, result.tip)
-        assertEquals(listOf(BillShare("a", 2400), BillShare("b", 3900)), result.shares)
+        assertEquals(250L, result.tax)
+        assertEquals(600L, result.tip)
+        assertEquals(listOf(BillShare("a", 2400), BillShare("b", 3450)), result.shares)
         assertEquals(result.total, result.shares.sumOf { it.amountCents })
     }
 
     @Test fun mealRoundsEachComponentAndValidatesInputs() {
-        val result = calculateMeal(MealCalculation("10", listOf(MealMember("b", 5, "10"), MealMember("a", 0))))!!
-        assertEquals(listOf(BillShare("a", 0), BillShare("b", 7)), result.shares)
-        assertNull(calculateMeal(MealCalculation("101", listOf(MealMember("a", 100)))))
-        assertNull(calculateMeal(MealCalculation("0", listOf(MealMember("a", 100, "-1")))))
-        assertNull(calculateMeal(MealCalculation("0", listOf(MealMember("a", 0)))))
-        assertNull(calculateMeal(MealCalculation("0", listOf(MealMember("a", Money.MAX_MINOR)))))
-        assertNull(calculateMeal(MealCalculation("0", listOf(MealMember("a", 1), MealMember("a", 1)))))
+        val result = calculateMeal(MealCalculation(listOf(MealMember("b", 5, "10"), MealMember("a", 0))))!!
+        assertEquals(listOf(BillShare("a", 0), BillShare("b", 6)), result.shares)
+        assertNull(calculateMeal(MealCalculation(listOf(MealMember("a", 100, "101")))))
+        assertNull(calculateMeal(MealCalculation(listOf(MealMember("a", 100, "-1")))))
+        assertNull(calculateMeal(MealCalculation(listOf(MealMember("a", 0, "0")))))
+        assertNull(calculateMeal(MealCalculation(listOf(MealMember("a", Money.MAX_MINOR, "0")))))
+        assertNull(calculateMeal(MealCalculation(listOf(MealMember("a", 1, "0"), MealMember("a", 1)))))
     }
 
     @Test fun tipsUsePretaxCentsAndRoundHalfUp() {

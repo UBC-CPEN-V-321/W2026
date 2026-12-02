@@ -51,7 +51,7 @@ internal class RenameExpenseGroupE2eTest {
         assertEquals("member", before.members.single { it.id == member.account.id }.role)
 
         ui.openGroup(original)
-        ui.waitFor("$original (2)")
+        ui.waitFor("$original")
         compose.onNodeWithContentDescription("Group settings").performScrollTo().performClick()
         ui.button("Rename group").performClick()
         val field = compose.onNode(hasText("Group name *") and hasSetTextAction())
@@ -60,14 +60,14 @@ internal class RenameExpenseGroupE2eTest {
         compose.waitUntil(20_000) { compose.onAllNodesWithText("Save name").fetchSemanticsNodes().isEmpty() }
         ui.waitFor(renamed)
         compose.onNodeWithContentDescription("Back to group expenses").performScrollTo().performClick()
-        ui.waitFor("$renamed (2)")
+        ui.waitFor("$renamed")
         compose.onNodeWithContentDescription("Back to groups").performScrollTo().performClick()
         ui.waitFor("Join group")
         ui.waitFor(renamed)
         compose.onNodeWithText(original).assertDoesNotExist()
         ui.button(renamed).performClick()
         ui.waitFor("+ Add a bill")
-        compose.onNodeWithText("$renamed (2)").assertExists()
+        compose.onNodeWithText("$renamed").assertExists()
         assertEquals(groupId, backend.groupNamed(owner, renamed))
         assertEquals(renamed, GroupExpenseApi.summary(owner.token, groupId).group.name)
     }

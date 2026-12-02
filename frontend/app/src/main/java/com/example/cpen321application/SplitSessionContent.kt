@@ -23,32 +23,24 @@ internal fun SplitSessionContent(
     onFinalize: () -> Unit,
 ) {
     val memberName = members.associate { it.id to it.displayName }.withDefault { t("group member") }
-    val claimedCents = split.units.filter { it.ownerId != null }.sumOf { it.amountCents }
-    val unclaimedCents = split.units.filter { it.ownerId == null }.sumOf { it.amountCents }
-    SplitTotals(split, memberName.getValue(split.paidBy), claimedCents, unclaimedCents)
+    SplitTotals(split, memberName.getValue(split.paidBy))
     split.units.forEach { unit -> SplitUnitRow(split, unit, memberName, currentUserId, enabled, onClaim) }
     MemberAllocations(split, members)
     if (split.status == "finalized") {
         Text(t("Finalized · saved to group expenses"), color = MaterialTheme.colorScheme.primary)
     } else if (isOwner) {
-        FinalizeControls(split, enabled, claimedCents, unclaimedCents, onFinalize)
+        FinalizeControls(split, enabled, onFinalize)
     }
 }
 
 @Composable
-private fun SplitTotals(split: GroupSplitSession, payer: String, claimedCents: Long, unclaimedCents: Long) {
+private fun SplitTotals(split: GroupSplitSession, payer: String) {
     val currency = split.currency
     Text(split.description, style = MaterialTheme.typography.titleLarge)
     Text(tf("Paid by %1\$s · %2\$s", payer, Money.display(split.amountCents, currency)))
-    Text(tf("Assigned %1\$s · Unassigned %2\$s", Money.display(claimedCents, currency),
-        Money.display(unclaimedCents, currency)))
-    Text(tf("%1\$d / %2\$d units claimed", split.units.count { it.ownerId != null }, split.units.size),
-        style = MaterialTheme.typography.bodyMedium)
     if (split.taxCents + split.tipCents > 0) {
         Text(tf("Subtotal %1\$s · Tax %2\$s · Tip %3\$s", Money.display(split.subtotalCents, currency),
             Money.display(split.taxCents, currency), Money.display(split.tipCents, currency)))
-        Text(t("Tax and tip are shared in proportion to the items each person claims."),
-            style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -89,12 +81,11 @@ private fun MemberAllocations(split: GroupSplitSession, members: List<GroupMembe
 // The owner can finalize once every unit is claimed and the claims add up to the receipt's subtotal.
 @Composable
 private fun FinalizeControls(
-    split: GroupSplitSession, enabled: Boolean, claimedCents: Long, unclaimedCents: Long, onFinalize: () -> Unit,
+    split: GroupSplitSession, enabled: Boolean, onFinalize: () -> Unit,
 ) {
-    val canFinalize = listOf(enabled, split.status == "open", unclaimedCents == 0L, claimedCents == split.subtotalCents)
-        .all { it }
+    val canFinalize = enabled && split.status == "open" && split.units.all { it.ownerId != null } &&
+        split.units.sumOf { it.amountCents } == split.subtotalCents
     PrimaryBarButton(onClick = onFinalize, enabled = canFinalize, modifier = Modifier.fillMaxWidth()) {
         Text(t("Finalize split"))
     }
-    if (unclaimedCents > 0) Text(t("Assign every unit before finalizing."), style = MaterialTheme.typography.bodyMedium)
 }

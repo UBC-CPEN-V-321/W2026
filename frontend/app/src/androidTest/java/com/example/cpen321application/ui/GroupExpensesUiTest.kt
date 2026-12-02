@@ -67,10 +67,53 @@ class GroupExpensesUiTest {
         compose.runOnIdle { assertTrue(exited) }
     }
 
+    @Test fun leaveNoticeCanBeDismissedAndExpiresOnItsOwn() {
+        val state = GroupScreenState(null, false).apply { showLeftGroupNotice = true }
+        compose.mainClock.autoAdvance = false
+        compose.setContent { TestPage { GroupList(state) } }
+        compose.onNodeWithText("Dismiss").performClick()
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("You left the group.").assertDoesNotExist()
+        compose.runOnIdle { state.showLeftGroupNotice = true }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("You left the group.").assertExists()
+        compose.mainClock.advanceTimeBy(5000)
+        compose.onNodeWithText("You left the group.").assertDoesNotExist()
+    }
+
+    @Test fun creatingAGroupReplacesTheHeadingAndUsesTheCurrencyMenu() {
+        val reader = object : GroupExpenseReader {
+            override fun groups(token: String) = emptyList<ExpenseGroup>()
+            override fun summary(token: String, groupId: String) = summary
+        }
+        compose.setContent { TestPage {
+            GroupExpensesScreen(session, GroupScreenCallbacks({}, {}), services = GroupScreenServices(reader))
+        } }
+        compose.waitUntil(10000) { compose.onAllNodesWithText("Create group").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Create group").performClick()
+        compose.onNodeWithText("Create Group").assertExists()
+        compose.onNodeWithText("Group expenses").assertDoesNotExist()
+        compose.onNodeWithText("USD").assertDoesNotExist()
+        compose.onNodeWithText("CAD").performScrollTo().performClick()
+        compose.onNodeWithText("USD").performScrollTo().performClick()
+        compose.onNodeWithText("USD").assertIsDisplayed()
+        compose.onNodeWithText("CAD").assertDoesNotExist()
+    }
+
+    @Test fun finalizedBillOffersDeletionWithoutEditing() {
+        var requested = false
+        compose.setContent { TestPage {
+            BillCard(bill.copy(canEdit = false, canDelete = true), summary, onEdit = {}, onDelete = { requested = true })
+        } }
+        compose.onNodeWithText("Edit expense").assertDoesNotExist()
+        compose.onNodeWithText("Delete expense").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(requested) }
+    }
+
     @Test fun summaryAndExpandableBillShowSavedShares() {
         compose.setContent { TestPage { GroupSummaryContent(summary, "a"); BillCard(bill, summary) } }
         compose.onAllNodesWithText("CAD 10.00").assertCountEquals(2)
-        compose.onNodeWithText("Your allocated share: CAD 3.34").assertExists()
+        compose.onNodeWithText("CAD 3.34").assertExists()
         compose.onNodeWithText("View split").performScrollTo().performClick()
         compose.onNodeWithText("Alex: CAD 3.33").performScrollTo().assertIsDisplayed()
     }
@@ -128,10 +171,11 @@ class GroupExpensesUiTest {
     }
 
     @Test fun receiptInAnotherCurrencyIsFlagged() {
-        val receipt = BillPrefill("Bistro", "66.00", currency = "USD", warnings = listOf("Check the tip."))
+        val receipt = BillPrefill("Bistro", "66.00", currency = "USD", warnings = listOf("Check the tip.", "Receipt items total 97.00, subtotal stated as 100.00"))
         compose.setContent { TestPage { BillEditor(summary, session, {}, {}, prefill = receipt) } }
         compose.onNodeWithText("This receipt is in USD", substring = true).assertExists()
         compose.onNodeWithText("Review: Check the tip.").assertExists()
+        compose.onNodeWithText("Receipt items total", substring = true).assertDoesNotExist()
     }
 
     @Test fun byItemHandsTheBillToLetsGoDutch() {
@@ -354,35 +398,34 @@ class GroupExpensesUiTest {
         compose.onNodeWithText("Final total (CAD)").performScrollTo().assertTextContains("66.00")
     }
 
-    @Test fun customMealSupportsIndividualExtraTaxAndPreservesOnModeSwitch() {
+    @Test fun customMealSupportsIndividualTipsAndPreservesOnModeSwitch() {
         compose.setContent { TestPage { BillEditor(summary, session, {}, {}) } }
         compose.onNodeWithText("Description").performTextInput("Dinner")
         compose.onNodeWithText("Custom amounts").performClick()
         compose.onNodeWithText("Final total (CAD)").assertDoesNotExist()
-        compose.onNodeWithText("15%").performScrollTo().performClick()
+        compose.onNodeWithText("Tip percent · Joy").performScrollTo().performTextReplacement("15")
         compose.onNodeWithText("Pretax amount · Joy").performScrollTo().performTextInput("20.00")
         compose.onNodeWithText("Pretax amount · Alex").performScrollTo().performTextInput("30.00")
         compose.onNodeWithText("Pretax amount · Sam").performScrollTo().performTextInput("0")
-        compose.onNodeWithContentDescription("Extra tax for Alex").performScrollTo().performClick()
-        compose.onNodeWithText("Extra tax % · Alex").performScrollTo().performTextReplacement("10")
-        compose.onNodeWithText("Total: CAD 63.00").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Tip percent · Alex").performScrollTo().performTextReplacement("10")
+        compose.onNodeWithText("Total: CAD 58.50").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Save expense").performScrollTo().assertIsEnabled()
         compose.onNodeWithText("Equal split").performScrollTo().performClick()
         compose.onNodeWithText("Custom amounts").performScrollTo().performClick()
-        compose.onNodeWithText("Extra tax % · Alex").performScrollTo().assertTextContains("10")
-        compose.onNodeWithText("Total: CAD 63.00").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("Extra tax for Alex").performScrollTo().performClick()
-        compose.onNodeWithText("Total: CAD 60.00").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Tip percent · Alex").performScrollTo().assertTextContains("10")
+        compose.onNodeWithText("Total: CAD 58.50").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Tip percent · Alex").performScrollTo().performTextReplacement("0")
+        compose.onNodeWithText("Total: CAD 55.50").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun savedMealReopensWithOriginalPretaxAndRates() {
-        val meal = MealCalculation("15.00", listOf(MealMember("a", 2000), MealMember("b", 3000, "10.00")))
-        val existing = bill.copy(splitMode = "custom", amountCents = 6300, subtotalCents = 5000, taxCents = 550, tipCents = 750,
-            shares = listOf(BillShare("a", 2400), BillShare("b", 3900)), customCalculation = meal)
+        val meal = MealCalculation(listOf(MealMember("a", 2000, "15.00"), MealMember("b", 3000, "10.00")))
+        val existing = bill.copy(splitMode = "custom", amountCents = 5850, subtotalCents = 5000, taxCents = 250, tipCents = 600,
+            shares = listOf(BillShare("a", 2400), BillShare("b", 3450)), customCalculation = meal)
         compose.setContent { TestPage { BillEditor(summary, session, {}, {}, bill = existing) } }
         compose.onNodeWithText("Pretax amount · Joy").performScrollTo().assertTextContains("20.00")
-        compose.onNodeWithText("Extra tax % · Alex").performScrollTo().assertTextContains("10.00")
-        compose.onNodeWithText("Total: CAD 63.00").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Tip percent · Alex").performScrollTo().assertTextContains("10.00")
+        compose.onNodeWithText("Total: CAD 58.50").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Save changes").performScrollTo().assertIsEnabled()
     }
 
@@ -446,7 +489,7 @@ class GroupExpensesUiTest {
 
     @Test fun deleteButtonAppearsOnlyOnExpensesTheMemberMayChange() {
         compose.setContent { TestPage {
-            BillCard(bill.copy(id = "mine", description = "Mine", canEdit = true), summary, onEdit = {}, onDelete = {})
+            BillCard(bill.copy(id = "mine", description = "Mine", canEdit = true, canDelete = true), summary, onEdit = {}, onDelete = {})
             BillCard(bill.copy(id = "theirs", description = "Theirs", canEdit = false), summary, onEdit = {}, onDelete = {})
         } }
         compose.onAllNodesWithText("Delete expense").assertCountEquals(1)
@@ -454,7 +497,7 @@ class GroupExpensesUiTest {
     }
 
     @Test fun deleteAsksForConfirmationThenRemovesTheExpense() {
-        val editable = bill.copy(canEdit = true, revision = 3)
+        val editable = bill.copy(canEdit = true, canDelete = true, revision = 3)
         var current = summary.copy(expenses = listOf(editable))
         val deleted = mutableListOf<Triple<String, String, Int>>()
         val reader = object : GroupExpenseReader {
@@ -488,7 +531,7 @@ class GroupExpensesUiTest {
         var reads = 0
         val reader = object : GroupExpenseReader {
             override fun groups(token: String) = listOf(summary.group)
-            override fun summary(token: String, groupId: String) = summary.copy(expenses = listOf(bill.copy(canEdit = true))).also { reads++ }
+            override fun summary(token: String, groupId: String) = summary.copy(expenses = listOf(bill.copy(canEdit = true, canDelete = true))).also { reads++ }
         }
         compose.setContent { TestPage {
             GroupExpensesScreen(session, GroupScreenCallbacks({}, {}), GroupScreenEntry(summary.group.id), GroupScreenServices(reader, liveConnection = { _, _, _ -> },

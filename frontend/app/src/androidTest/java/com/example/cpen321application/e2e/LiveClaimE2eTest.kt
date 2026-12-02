@@ -56,11 +56,9 @@ internal class LiveClaimE2eTest {
         ui.openGroup(group)
         ui.waitFor("Claim items · Lunch")
         ui.button("Claim items · Lunch").performClick()
-        ui.waitFor("0 / 2 units claimed")
         compose.waitUntil(20_000) { compose.onAllNodes(claim and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         claims.assertCountEquals(2)
         ui.waitFor("Subtotal CAD 18.00 · Tax CAD 1.80 · Tip CAD 0.90")
-        ui.waitFor("Assigned CAD 0.00 · Unassigned CAD 18.00")
         ui.waitFor("${peer.name}: CAD 0.00")
     }
 
@@ -68,8 +66,6 @@ internal class LiveClaimE2eTest {
 
     private fun verifyPeerClaim() {
         ui.waitFor("Claimed by ${peer.name}")
-        ui.waitFor("1 / 2 units claimed")
-        ui.waitFor("Assigned CAD 12.00 · Unassigned CAD 6.00")
         ui.waitFor("${peer.name}: CAD 13.80")
     }
 
@@ -77,7 +73,6 @@ internal class LiveClaimE2eTest {
         compose.onNode(claim).performScrollTo().assertIsEnabled().performClick()
         ui.waitFor("Release")
         ui.waitFor("Claimed by ${session.account.displayName}")
-        ui.waitFor("2 / 2 units claimed")
         ui.waitFor("${session.account.displayName}: CAD 6.90")
         val saved = GroupLiveSplitApi.snapshot(peer.token, split.groupId).splitSessions.single()
         assertEquals(mapOf("burger" to peer.id, "fries" to session.account.id), saved.units.associate { it.unitId to it.ownerId })
@@ -92,16 +87,12 @@ internal class LiveClaimE2eTest {
         val before = GroupLiveSplitApi.snapshot(peer.token, split.groupId).splitSessions.single()
         GroupLiveSplitApi.claim(peer.token, split.id, "burger", "unclaim", before.version, UUID.randomUUID().toString())
 
-        ui.waitFor("1 / 2 units claimed")
-        ui.waitFor("Assigned CAD 6.00 · Unassigned CAD 12.00")
         ui.waitFor("${peer.name}: CAD 0.00")
         ui.waitFor("${session.account.displayName}: CAD 6.90")
         compose.onNodeWithText("Claimed by ${peer.name}").assertDoesNotExist()
         compose.onNodeWithText("Unassigned").assertExists()
         compose.onNode(claim).performScrollTo().assertIsEnabled().performClick()
 
-        ui.waitFor("2 / 2 units claimed")
-        ui.waitFor("Assigned CAD 18.00 · Unassigned CAD 0.00")
         ui.waitFor("${session.account.displayName}: CAD 20.70")
         val saved = GroupLiveSplitApi.snapshot(peer.token, split.groupId).splitSessions.single()
         assertEquals(session.account.id, saved.units.single { it.unitId == "burger" }.ownerId)

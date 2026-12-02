@@ -29,17 +29,19 @@ private fun parseBill(bill: JSONObject, digits: Int): GroupBill {
         bill.optLong("subtotalCents", amountCents), bill.optLong("taxCents"), bill.optLong("tipCents"),
         parseMeal(bill.optJSONObject("customCalculation"), digits),
         bill.optJSONObject("personalEntry")?.optJSONObject("input")?.let(LedgerDatabase::inputFromJson),
-        bill.optBoolean("importedByMe"),
+        bill.optBoolean("importedByMe"), bill.optBoolean("canDelete", bill.optBoolean("canEdit")),
     )
 }
 
 private fun parseMeal(json: JSONObject?, digits: Int): MealCalculation? {
     if (json == null) return null
     val members = json.getJSONArray("members")
-    return MealCalculation(json.getString("tipRate"), List(members.length()) { index ->
+    // Preserve historical extra-tax bills as saved final shares until explicitly recalculated.
+    if ((0 until members.length()).any { Money.parse(members.getJSONObject(it).optString("extraTaxRate", "0"), true) != 0L }) return null
+    return MealCalculation(List(members.length()) { index ->
         val member = members.getJSONObject(index)
         val subtotal = Money.parse(member.getString("subtotal"), true, digits)!!
-        MealMember(member.getString("userId"), subtotal, member.getString("extraTaxRate"))
+        MealMember(member.getString("userId"), subtotal, member.optString("tipRate", json.optString("tipRate", "0")))
     })
 }
 

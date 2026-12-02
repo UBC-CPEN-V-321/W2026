@@ -20,7 +20,6 @@ internal fun TransactionEditor(model: LedgerViewModel) {
     val errors = if (model.editorAttempted) LedgerDomain.validate(draft) else emptyMap()
     var dateDialog by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize().testTag("ledger-editor"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        model.notice?.let { notice -> item { LedgerNotice(notice, model::dismissMessage) } }
         item {
             Text(if (model.page == LedgerPage.ImportEditor) t("Check the details") else if (model.editingRecord == null) t("Make it a habit.") else t("Transaction details"),
                 style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)

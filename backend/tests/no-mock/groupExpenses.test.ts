@@ -57,13 +57,13 @@ function adjustedBill(overrides: Record<string, unknown> = {}) {
     { userId: ids[0] }, { userId: ids[1], adjustment: '8.00' }, { userId: ids[2], adjustment: '-2.00' },
   ], ...overrides });
 }
-// A custom meal bill: CAD 20 and 30 before tax, 10% extra tax for the second member, 15% tip.
+// A custom meal bill: CAD 20 and 30 before tax, individual tips of 15% and 10%.
 function mealBill() {
-  const calculation = { tipRate: '15', members: [
-    { userId: ids[0], subtotal: '20.00', extraTaxRate: '0' }, { userId: ids[1], subtotal: '30.00', extraTaxRate: '10' },
+  const calculation = { members: [
+    { userId: ids[0], subtotal: '20.00', tipRate: '15' }, { userId: ids[1], subtotal: '30.00', tipRate: '10' },
   ] };
-  const payload = bill({ splitMode: 'custom', amount: '63.00', subtotal: '50.00', tax: '5.50', tip: '7.50', customCalculation: calculation,
-    shares: [{ userId: ids[0], amount: '24.00' }, { userId: ids[1], amount: '39.00' }] });
+  const payload = bill({ splitMode: 'custom', amount: '58.50', subtotal: '50.00', tax: '2.50', tip: '6.00', customCalculation: calculation,
+    shares: [{ userId: ids[0], amount: '24.00' }, { userId: ids[1], amount: '34.50' }] });
   return { calculation, payload };
 }
 const groupState = () => Promise.all([GroupModel.find().lean(), ExpenseModel.find().lean()]);
@@ -188,10 +188,10 @@ describe('Unmocked: POST /api/groups/:groupId/expenses', () => {
       [{ shares: [null] }, 'member ID'], [{ shares: [{ userId: 4 }] }, 'member ID'],
       ...[42, 'plus'].map(adjustment => [{ splitMode: 'adjusted', shares: [{ userId: ids[0], adjustment }] }, 'valid adjustment']),
       [{ splitMode: 'adjusted', shares: [{ userId: ids[0], adjustment: '11' }] }, 'larger than'],
-      ...[[], undefined, Array(101).fill({})].map(members => [{ customCalculation: { tipRate: '0', members } }, '1 and 100']),
-      ...[[null], [{ userId: 'other' }], [0, 0].map(() => ({ userId: ids[0], subtotal: '1', extraTaxRate: '0' }))].map(
-        members => [{ customCalculation: { tipRate: '0', members } }, 'unique group members']),
-      [{ customCalculation: { tipRate: '0', members: [{ userId: ids[0], subtotal: '0', extraTaxRate: '0' }] } }, 'Meal total'],
+      ...[[], undefined, Array(101).fill({})].map(members => [{ customCalculation: { members } }, '1 and 100']),
+      ...[[null], [{ userId: 'other' }], [0, 0].map(() => ({ userId: ids[0], subtotal: '1', tipRate: '0' }))].map(
+        members => [{ customCalculation: { members } }, 'unique group members']),
+      [{ customCalculation: { members: [{ userId: ids[0], subtotal: '0', tipRate: '0' }] } }, 'Meal total'],
     ] as [Record<string, unknown>, string][]) {
       const response = await post(bill(change));
       expect(response.status).toBe(400);
@@ -277,7 +277,7 @@ describe('Unmocked: POST /api/groups/:groupId/expenses', () => {
     expect(await ExpenseModel.countDocuments()).toBe(0);
   });
 
-  // Input: custom meal calculation with per-member subtotals, tax rates and a tip rate; then tampered calculations
+  // Input: custom meal calculation with per-member subtotals and individual tip rates; then tampered calculations
   // Expected status code: 201, replay 200, tampering 400
   // Expected behavior: the calculation is stored for editing and must match the submitted shares
   // Expected output: summary shows tipRate "15.00" and two calculation members
@@ -285,12 +285,12 @@ describe('Unmocked: POST /api/groups/:groupId/expenses', () => {
     const { calculation, payload } = mealBill();
     expect((await post(payload)).status).toBe(201);
     const res = await summary(memberAuth);
-    expect(res.body.expenses[0].customCalculation.tipRate).toBe('15.00');
+    expect(res.body.expenses[0].customCalculation.members.map((m: { tipRate: string }) => m.tipRate).sort()).toEqual(['10.00', '15.00']);
     expect(res.body.expenses[0].customCalculation.members).toHaveLength(2);
     expect((await post(payload)).status).toBe(200);
-    const members = calculation.members.map(m => ({ ...m, extraTaxRate: '0' }));
+    const members = calculation.members.map(m => ({ ...m, tipRate: '0' }));
     expect((await post({ ...payload, customCalculation: { ...calculation, members } })).status).toBe(400);
-    expect((await post({ ...payload, customCalculation: { ...calculation, tipRate: '101' } })).status).toBe(400);
+    expect((await post({ ...payload, customCalculation: { members: members.map(m => ({ ...m, tipRate: '101' })) } })).status).toBe(400);
   });
 
   // Input: zero, sub-cent or numeric amount, blank description, empty/duplicate/foreign shares, empty requestId, unbalanced custom split
@@ -746,18 +746,18 @@ describe('Unmocked: PUT /api/groups/:groupId/expenses/:expenseId', () => {
 // Interface DELETE /api/groups/:groupId/expenses/:expenseId
 describe('Unmocked: DELETE /api/groups/:groupId/expenses/:expenseId', () => {
 
-  // Input: a malformed expense ID and an immutable finalized allocation.
-  // Expected status code: 404 and 409.
-  // Expected behavior: preserve the original allocation.
-  // Expected output: error and one persisted expense.
-  test('protects finalized allocations from deletion', async () => {
+  // A split remains finalized after its posted expense is removed from the ledger.
+  test('allows the owner to delete a finalized allocation with the current revision', async () => {
     const created = await post(bill());
     const id = created.body.expense.id;
     await ExpenseModel.updateOne({ _id: id }, { splitSessionId: groupId });
     const remove = (expense: string): request.Test => request(app).delete(`/api/groups/${groupId}/expenses/${expense}?revision=0`).set('Authorization', auth);
     expect((await remove('invalid')).status).toBe(404);
-    expect((await remove(requiredString(id))).status).toBe(409);
-    expect(await ExpenseModel.exists({ _id: id })).toBeTruthy();
+    expect((await summary(auth)).body.expenses[0]).toMatchObject({ canEdit: false, canDelete: true });
+    expect((await summary(memberAuth)).body.expenses[0].canDelete).toBe(false);
+    expect((await remove(requiredString(id))).status).toBe(204);
+    expect((await summary(auth)).body).toMatchObject({ expenses: [], expenseCount: 0, totalCents: 0 });
+    expect((await remove(requiredString(id))).status).toBe(404);
   });
 
   testsRejectInvalidSessions((): request.Test => request(app).delete(`/api/groups/${groupId}/expenses/${sharedExpenseId}?revision=0`),

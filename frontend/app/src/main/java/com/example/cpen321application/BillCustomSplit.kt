@@ -7,7 +7,7 @@ package com.example.cpen321application
 internal fun customSplit(input: SplitInput): ModeSplit {
     val draft = input.draft
     val members = input.chosen.withValues { Money.parse(draft.custom[it].orEmpty(), true, input.digits) }
-        .map { (id, cents) -> MealMember(id, cents, draft.extraTaxRate(id)) }
+        .map { (id, cents) -> MealMember(id, cents, draft.tipRates[id] ?: "0") }
     val assigned = members.sumOf { it.subtotalCents }
     if (!draft.usesFinalTotal) return mealSplit(draft, members).copy(assignedCents = assigned)
     val base = finalTotalSplit(input)
@@ -19,12 +19,9 @@ internal fun customSplit(input: SplitInput): ModeSplit {
     return base.copy(shares = shares, assignedCents = assigned)
 }
 
-private fun BillDraft.extraTaxRate(id: String): String =
-    if (extraEnabled[id] == true) extraRates.getOrDefault(id, "7") else "0"
-
 // A meal is calculated once every selected member has a pretax amount.
 private fun mealSplit(draft: BillDraft, members: List<MealMember>): ModeSplit {
-    val meal = MealCalculation(draft.tipChoice, members).takeIf { members.size == draft.selected.size }
+    val meal = MealCalculation(members).takeIf { members.size == draft.selected.size }
     val totals = meal?.let(::calculateMeal)
     return ModeSplit(totals?.total, totals?.amounts(), totals?.shares.orEmpty(), meal = meal, mealTotals = totals)
 }

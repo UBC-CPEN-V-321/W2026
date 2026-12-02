@@ -70,7 +70,7 @@ export function entrySharingRouter(): Router {
   async function expenseInGroup(id: unknown, group: Group) {
     return typeof id === 'string' && /^[a-f\d]{24}$/i.test(id)
       ? ExpenseModel.findOne().setOptions({ sanitizeFilter: true })
-        .where('_id').equals(new Types.ObjectId(id))
+        .where('_id').equals(new Types.ObjectId(id)).where('deletedAt').equals(null)
         .where('groupId').equals(new Types.ObjectId(group._id.toHexString())).lean()
       : null;
   }

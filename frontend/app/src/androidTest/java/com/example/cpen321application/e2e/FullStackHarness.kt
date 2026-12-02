@@ -57,10 +57,10 @@ internal abstract class FullStackE2eTest {
         ui.button("Continue").performClick()
         ui.waitFor("invites you to $group")
         ui.button("Accept").performClick()
-        ui.waitFor("· 2 members")
+        ui.waitFor(owner.name)
 
         ui.signIn(owner.name, owner.password)
         ui.openGroup(group)
-        ui.waitFor("· 2 members")
+        ui.waitFor(member.name)
     }
 }

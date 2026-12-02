@@ -130,7 +130,6 @@ internal fun SplitReceiptForm(
     if (currency.isNotEmpty()) form.useCurrencyDigits(Money.digits(currency))
     val canSubmit = state.canInteract && pending.operation == null &&
         (pending.startPayload.isNotBlank() || form.valid(members))
-    Text(t("Start a split session"), style = MaterialTheme.typography.titleLarge)
     if (form.startingAnother && state.activeSplit != null && pending.startPayload.isBlank()) {
         BackBar("Back to saved split", onClick = { form.startingAnother = false }, enabled = !state.working)
     }

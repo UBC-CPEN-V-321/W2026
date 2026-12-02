@@ -15,7 +15,7 @@ export default function installClaimControls(app, io) {
   const gates = new Map();
   /** @param {import('socket.io').Socket} socket */
   function tokenOf(socket) {
-    const value = socket.handshake.auth?.token;
+    const value = socket.handshake.auth.token;
     if (typeof value === 'string') return value;
     const header = socket.handshake.headers.authorization;
     return typeof header === 'string' ? header.replace(/^Bearer /, '') : undefined;

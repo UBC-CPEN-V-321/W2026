@@ -16,8 +16,8 @@ internal fun LeaveGroupConfirmation(
     if (isOwner) {
         GroupMembershipConfirmation(
             title = t("Delete group?"),
-            message = t("You are the owner. This deletes the group for all members and disables its invitation links. This cannot be undone."),
-            confirmLabel = if (busy) t("Deleting…") else t("Delete group"),
+            dismissLabel = t("No"),
+            confirmLabel = if (busy) t("Deleting…") else t("Yes"),
             busy = busy, error = error, onConfirm = onConfirm, onDismiss = onDismiss,
         )
     } else {
@@ -32,15 +32,15 @@ internal fun LeaveGroupConfirmation(
 
 @Composable
 internal fun GroupMembershipConfirmation(
-    title: String, message: String, confirmLabel: String, busy: Boolean, error: String?,
-    onConfirm: () -> Unit, onDismiss: () -> Unit,
+    title: String, message: String? = null, confirmLabel: String, busy: Boolean, error: String?,
+    onConfirm: () -> Unit, onDismiss: () -> Unit, dismissLabel: String = t("Cancel"),
 ) {
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(message)
+                message?.let { Text(it) }
                 error?.let { Text(t(it), color = MaterialTheme.colorScheme.error) }
             }
         },
@@ -49,6 +49,6 @@ internal fun GroupMembershipConfirmation(
                 Text(confirmLabel, color = MaterialTheme.colorScheme.error)
             }
         },
-        dismissButton = { BarButton(onClick = onDismiss, enabled = !busy) { Text(t("Cancel")) } },
+        dismissButton = { BarButton(onClick = onDismiss, enabled = !busy) { Text(dismissLabel) } },
     )
 }

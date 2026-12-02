@@ -83,9 +83,9 @@ class GroupSettingsUiTest {
         compose.setContent { Page { GroupSettingsScreen(summary, "owner", false, null, GroupSettingsActions({}, { left = true })) } }
         compose.onNodeWithTag("leave-group").performScrollTo().performClick()
         compose.onNodeWithText("Delete group?").assertIsDisplayed()
-        compose.onNodeWithText("You are the owner.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("No").assertIsDisplayed()
         compose.runOnIdle { assertFalse(left) }
-        compose.onNode(hasText("Delete group") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNode(hasText("Yes") and hasAnyAncestor(isDialog())).performClick()
         compose.runOnIdle { assertTrue(left) }
     }
 
@@ -127,12 +127,12 @@ class GroupSettingsUiTest {
         }
         compose.setContent { Page { GroupExpensesScreen(session, GroupScreenCallbacks({}, {}), GroupScreenEntry(group.id),
             GroupScreenServices(reader, liveConnection = { _, _, live -> androidx.compose.runtime.SideEffect { callbacks = live } })) } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Roommates (2)").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Roommates").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Members").assertDoesNotExist()
         latest.set(summary.copy(group = group.copy(name = "Dinner", memberCount = 3),
             members = members + GroupMember("third", "Third")))
         compose.runOnIdle { callbacks!!.groupChanged() }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Dinner (3)").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Dinner").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("+ Add a bill").performScrollTo().performClick()
         compose.onNodeWithText("Description").performScrollTo().performTextInput("Unsaved dinner")
         compose.onNodeWithText("Final total (CAD)").performScrollTo().performTextInput("23.45")

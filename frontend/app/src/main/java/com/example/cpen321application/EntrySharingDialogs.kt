@@ -28,9 +28,8 @@ internal fun ShareEntriesDialog(session: Session, records: List<LedgerRecord>, o
     var loading by remember { mutableStateOf(true) }
     val request = remember { RequestState() }
     val working = request.working
-    var revision by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(session.token, revision) {
+    LaunchedEffect(session.token) {
         loading = true
         try { request.run(onExpired) { groups = withContext(Dispatchers.IO) { gateway.groups(session.token) } } }
         finally { loading = false }
@@ -40,7 +39,6 @@ internal fun ShareEntriesDialog(session: Session, records: List<LedgerRecord>, o
     val pending = tasks.filter { (group, record) -> "${group.id}/${record.id}" !in completed }
     AlertDialog(onDismissRequest = { if (!working) onDismiss() }, title = { Text(t("Share to groups")) }, text = {
         Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(t("Each expense is copied to every selected group, paid by you and split equally among its current members. Date, category and notes are shared too."))
             records.forEach { Text("${it.input.merchant} · ${Money.display(it.amountMinor, it.input.currency)}") }
             if (loading || working) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (!loading && groups.isEmpty()) Text(t("Create or join a group first."))
@@ -51,7 +49,6 @@ internal fun ShareEntriesDialog(session: Session, records: List<LedgerRecord>, o
             }
             if (completed.isNotEmpty()) Text(tf("%1\$d copies saved or already shared.", completed.size))
             request.error?.let { Text(t(it), color = MaterialTheme.colorScheme.error) }
-            if (!loading && !working) BarButton(onClick = { revision++ }) { Text(t("Refresh groups")) }
         }
     }, confirmButton = {
         BarButton(enabled = !working && !loading && pending.isNotEmpty(), onClick = {

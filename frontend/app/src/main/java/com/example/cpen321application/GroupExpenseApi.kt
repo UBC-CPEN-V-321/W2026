@@ -14,6 +14,7 @@ internal data class GroupBill(
     val customCalculation: MealCalculation? = null,
     val personalInput: LedgerInput? = null,
     val importedByMe: Boolean = false,
+    val canDelete: Boolean = canEdit,
 )
 internal data class GroupExpenseSummary(
     val group: ExpenseGroup, val members: List<GroupMember>, val totalCents: Long,
@@ -60,7 +61,7 @@ internal object GroupExpenseApi : GroupExpenseReader {
         AccountApi.request("PUT", "/api/groups/$groupId/expenses/$billId", body, token)
     }
 
-    /** Only the creator or group owner may delete; a stale [revision] or a split-session expense returns 409. */
+    /** Only the creator or group owner may delete; a stale [revision] returns 409. */
     fun deleteBill(token: String, groupId: String, billId: String, revision: Int) {
         AccountApi.request("DELETE", "/api/groups/$groupId/expenses/$billId?revision=$revision", token = token)
     }
@@ -94,7 +95,7 @@ internal object GroupExpenseApi : GroupExpenseReader {
 private fun MealCalculation.toJson(digits: Int): JSONObject {
     val people = members.map {
         JSONObject().put("userId", it.userId).put("subtotal", Money.format(it.subtotalCents, digits))
-            .put("extraTaxRate", it.extraTaxRate)
+            .put("tipRate", it.tipRate)
     }
-    return JSONObject().put("tipRate", tipRate).put("members", JSONArray(people))
+    return JSONObject().put("members", JSONArray(people))
 }

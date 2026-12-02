@@ -79,7 +79,6 @@ private fun SplitScreenHeader(state: GroupSplitState, onBack: () -> Unit, refres
         SplitStatusLine(state, Modifier.weight(1f), refresh)
     }
     Text(t("Let’s Go Dutch"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-    Text(t("Each quantity creates claimable units. Tax and tip are shared in proportion to the items each person claims."))
 }
 
 // Connecting and refreshing only change this line; a lost connection or failed refresh offers a refresh here.

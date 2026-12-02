@@ -24,7 +24,6 @@ internal fun ImportReviewScreen(model: LedgerViewModel, session: Session? = null
     }
     var startOver by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize().testTag("ledger-import"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        model.notice?.let { notice -> item { LedgerNotice(notice, model::dismissMessage) } }
         val hasRows = model.importRows.isNotEmpty()
         if (hasRows) {
             item { Text(t("Review"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) }

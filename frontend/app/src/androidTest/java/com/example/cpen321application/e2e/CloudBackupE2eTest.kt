@@ -166,7 +166,6 @@ internal class CloudBackupE2eTest {
         ui.waitFor(warning)
         dialogButton("Load and replace").performClick()
         notice("Loaded Commute: 1 transactions are now on this device.")
-        ui.waitFor("This device: 1 transactions")
         assertEquals(expected, local())
         assertEquals(saved, slots().single())
         assertEquals(expected, remote(3))

@@ -16,12 +16,10 @@ import java.time.format.FormatStyle
 
 /** Me → Cloud saves: three game-style slots, each holding one complete copy of the device ledger. */
 @Composable
-internal fun CloudSavesPage(cloud: CloudSaves, session: Session, localCount: Int) {
+internal fun CloudSavesPage(cloud: CloudSaves, session: Session) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(session.token) { cloud.refresh(session.token) }
     Text(t("Cloud saves"), style = MaterialTheme.typography.headlineMedium)
-    Text(t("Save or load your whole ledger in 3 slots"), style = MaterialTheme.typography.bodyMedium)
-    Text(tf("This device: %1\$d transactions", localCount), style = MaterialTheme.typography.titleSmall)
     if (cloud.working) LinearProgressIndicator(Modifier.fillMaxWidth())
     val slots = cloud.slots
     if (slots == null) {

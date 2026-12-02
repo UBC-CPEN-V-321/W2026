@@ -48,12 +48,10 @@ internal class BillDraft {
     var tip by mutableStateOf("")
     var mode by mutableStateOf("equal")
     var legacy by mutableStateOf(false)
-    var tipChoice by mutableStateOf("0")
     var paidBy by mutableStateOf("")
     var selected by mutableStateOf(emptyList<String>())
     var custom by mutableStateOf(emptyMap<String, String>())
-    var extraEnabled by mutableStateOf(emptyMap<String, Boolean>())
-    var extraRates by mutableStateOf(emptyMap<String, String>())
+    var tipRates by mutableStateOf(emptyMap<String, String>())
     var percentages by mutableStateOf(emptyMap<String, String>())
     var adjustments by mutableStateOf(emptyMap<String, String>())
 
@@ -72,8 +70,8 @@ internal class BillDraft {
     fun sameAllocation(other: BillDraft): Boolean = allocation() == other.allocation()
 
     private fun allocation(): List<Any> = listOf(
-        amount, tax, tip, mode, legacy, receiptSplit, tipChoice, paidBy, selected, custom,
-        extraEnabled, extraRates, percentages, adjustments,
+        amount, tax, tip, mode, legacy, receiptSplit, paidBy, selected, custom,
+        tipRates, percentages, adjustments,
     )
 
     // An existing bill wins over a receipt prefill; a new bill without either starts empty.
@@ -92,7 +90,6 @@ internal class BillDraft {
         receiptSplit = prefill?.hasReceiptDetail == true
         mode = bill?.splitMode ?: "equal"
         legacy = bill?.splitMode == "custom" && bill.customCalculation == null
-        tipChoice = bill?.customCalculation?.tipRate ?: "0"
         paidBy = bill?.paidBy ?: prefill?.paidBy?.ifBlank { null } ?: selfId
         selected = bill?.shares?.map { it.userId } ?: summary.members.map { it.id }
     }
@@ -102,10 +99,7 @@ internal class BillDraft {
         val meal = bill?.customCalculation?.members.orEmpty().associateBy { it.userId }
         val shares = bill?.shares.orEmpty().associateBy { it.userId }
         custom = members.associate { it.id to customText(meal[it.id], shares[it.id], digits) }
-        extraEnabled = members.associate { member ->
-            member.id to (meal[member.id]?.extraTaxRate?.let { Money.parse(it, true) != 0L } == true)
-        }
-        extraRates = members.associate { it.id to (meal[it.id]?.extraTaxRate ?: "7") }
+        tipRates = members.associate { it.id to (meal[it.id]?.tipRate ?: "0") }
         percentages = members.associate { member ->
             member.id to shares[member.id]?.percentageBasisPoints?.let { Money.format(it.toLong()) }.orEmpty()
         }
@@ -133,27 +127,29 @@ internal class BillDraft {
         }
 
         val Saver: Saver<BillDraft, Any> = listSaver(
-            save = { listOf(it.description, it.amount, it.mode, it.legacy, it.tipChoice, it.paidBy, ArrayList(it.selected),
-                HashMap(it.custom), HashMap(it.extraEnabled), HashMap(it.extraRates), HashMap(it.percentages),
+            save = { listOf(it.description, it.amount, it.mode, it.legacy, it.paidBy, ArrayList(it.selected),
+                HashMap(it.custom), HashMap(it.tipRates), HashMap(it.percentages),
                 HashMap(it.adjustments), it.expectedRevision, it.requestId, it.tax, it.tip, it.receiptSplit) },
             restore = { values -> BillDraft().apply {
                 description = values[0] as String
                 amount = values[1] as String
                 mode = values[2] as String
                 legacy = values[3] as Boolean
-                tipChoice = values[4] as String
-                paidBy = values[5] as String
-                selected = values[6] as List<String>
-                custom = values[7] as Map<String, String>
-                extraEnabled = values[8] as Map<String, Boolean>
-                extraRates = values[9] as Map<String, String>
-                percentages = values[10] as Map<String, String>
-                adjustments = values[11] as Map<String, String>
-                expectedRevision = values[12] as Int
-                requestId = values[13] as String
-                tax = values[14] as String
-                tip = values[15] as String
-                receiptSplit = values[16] as Boolean
+                // Older drafts had a bill-wide tip and two extra-tax fields.
+                val old = values.size == 17
+                val payerIndex = if (old) 5 else 4
+                val percentageIndex = if (old) 10 else 8
+                paidBy = values[payerIndex] as String
+                selected = values[payerIndex + 1] as List<String>
+                custom = values[payerIndex + 2] as Map<String, String>
+                tipRates = if (old) custom.keys.associateWith { values[4] as String } else values[7] as Map<String, String>
+                percentages = values[percentageIndex] as Map<String, String>
+                adjustments = values[percentageIndex + 1] as Map<String, String>
+                expectedRevision = values[percentageIndex + 2] as Int
+                requestId = values[percentageIndex + 3] as String
+                tax = values[percentageIndex + 4] as String
+                tip = values[percentageIndex + 5] as String
+                receiptSplit = values[percentageIndex + 6] as Boolean
             } },
         )
     }
@@ -238,8 +234,7 @@ private fun LetsGoDutchButton(busy: Boolean, canStart: Boolean, onClick: () -> U
     PrimaryBarButton(onClick = onClick, enabled = !busy && canStart, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
         Text(t("Let’s Go Dutch"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
-    Text(if (canStart) t("Each person claims their items. Tax and tip follow what they claim.")
-        else t("Only the group owner can start Let’s Go Dutch."), style = MaterialTheme.typography.bodyMedium)
+    if (!canStart) Text(t("Only the group owner can start Let’s Go Dutch."), style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
@@ -252,19 +247,18 @@ private fun BillAmountFields(draft: BillDraft, calc: BillCalculation, currency: 
     }
     if (draft.usesFinalTotal) {
         OutlinedTextField(draft.amount, { draft.amount = it.take(12) }, label = { Text(tf("Final total (%1\$s)", currency)) },
-            supportingText = { Text(tf("Includes all tax and tip · maximum %1\$s", Money.display(Money.MAX_MINOR, currency))) },
             isError = draft.amount.isNotEmpty() && calc.total == null, enabled = !busy, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
         BillTaxTipFields(draft, busy)
     }
     if (draft.mode == "custom" && draft.legacy) {
         Text(t("This older bill stores final shares. Its amounts are preserved; switch explicitly to recalculate from pretax amounts."))
-        BarButton(enabled = !busy, onClick = { draft.legacy = false; draft.custom = emptyMap(); draft.tipChoice = "0" }) {
+        BarButton(enabled = !busy, onClick = { draft.legacy = false; draft.custom = emptyMap(); draft.tipRates = emptyMap() }) {
             Text(t("Recalculate from pretax amounts"))
         }
     }
     if (draft.mode == "adjusted") Text(t("Legacy adjustment bill. Its saved adjustments are preserved; new expenses use Equal, Custom or Percentage."))
-    if (!draft.usesFinalTotal) BillTipFields(draft, busy)
+    if (!draft.usesFinalTotal) Text(t("Meal split · GST 5% on each person's pretax amount."))
 }
 
 @Composable
@@ -278,17 +272,16 @@ private fun BillTaxTipFields(draft: BillDraft, busy: Boolean) {
 }
 
 @Composable
-private fun BillTipFields(draft: BillDraft, busy: Boolean) {
-    Text(t("Meal split · GST 5% on each person's pretax amount. Optional extra tax applies to that person's entire amount."))
+private fun BillTipFields(member: GroupMember, rate: String, busy: Boolean, onChange: (String) -> Unit) {
     Text(t("Tip rate · calculated before tax"))
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("0", "10", "15", "20").forEach { choice ->
-            FilterChip(selected = Money.parse(draft.tipChoice, true) == Money.parse(choice, true), onClick = { draft.tipChoice = choice },
+            FilterChip(selected = Money.parse(rate, true) == Money.parse(choice, true), onClick = { onChange(choice) },
                 enabled = !busy, label = { Text("$choice%") })
         }
     }
-    OutlinedTextField(draft.tipChoice, { draft.tipChoice = it.take(6) }, label = { Text(t("Tip percent (0–100, custom allowed)")) },
-        isError = tipCents(100, draft.tipChoice) == null, enabled = !busy, singleLine = true,
+    OutlinedTextField(rate, { onChange(it.take(6)) }, label = { Text(tf("Tip percent · %1\$s", member.displayName)) },
+        isError = tipCents(100, rate) == null, enabled = !busy, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
 }
 
@@ -354,18 +347,7 @@ private fun MemberMealFields(draft: BillDraft, member: GroupMember, currency: St
         enabled = !busy, singleLine = true, isError = value.isNotEmpty() && Money.parse(value, true, digits) == null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
     if (draft.legacy || draft.receiptSplit) return
-    Row {
-        Checkbox(checked = draft.extraEnabled[id] == true, enabled = !busy,
-            modifier = Modifier.semantics { contentDescription = tf("Extra tax for %1\$s", member.displayName) },
-            onCheckedChange = { checked -> draft.extraEnabled = draft.extraEnabled + (id to checked) })
-        Text(tf("Extra tax · %1\$s", member.displayName), modifier = Modifier.padding(top = 12.dp))
-    }
-    if (draft.extraEnabled[id] == true) {
-        OutlinedTextField(draft.extraRates[id] ?: "7", { text -> draft.extraRates = draft.extraRates + (id to text.take(6)) },
-            label = { Text(tf("Extra tax %% · %1\$s", member.displayName)) }, enabled = !busy, singleLine = true,
-            isError = tipCents(100, draft.extraRates[id] ?: "7") == null,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-    }
+    BillTipFields(member, draft.tipRates[id] ?: "0", busy) { draft.tipRates = draft.tipRates + (id to it) }
 }
 
 @Composable
@@ -381,7 +363,6 @@ private fun BillTotals(draft: BillDraft, calc: BillCalculation, currency: String
         Text(tf("Tax: %1\$s · Tip: %2\$s", Money.display(mealTotals.tax, currency), Money.display(mealTotals.tip, currency)))
     }
     when (draft.mode) {
-        "equal" -> Text(t("Extra cents go to members in a fixed order so the split always matches the total."), style = MaterialTheme.typography.bodyMedium)
         "percentage" -> {
             Text(tf("Assigned: %1\$s%% / 100.00%%", Money.format((calc.percentageValues.sumOf { it.second }).toLong())))
             Text(t("Enter 0–100% per member, with up to two decimals. Extra cents go to the largest fractional shares; ties use a fixed member order."), style = MaterialTheme.typography.bodyMedium)
@@ -390,7 +371,6 @@ private fun BillTotals(draft: BillDraft, calc: BillCalculation, currency: String
         "adjusted" -> AdjustmentNotes(draft, calc)
     }
     calc.total?.let { Text(tf("Total: %1\$s", Money.display(it, currency)), fontWeight = FontWeight.Bold) }
-    if (!calc.valid) Text(tf("Enter a description and valid amounts for every selected member. Final total must be positive and at most %1\$s.", Money.display(Money.MAX_MINOR, currency)), style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable

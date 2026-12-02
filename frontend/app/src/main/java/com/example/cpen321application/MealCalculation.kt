@@ -1,7 +1,7 @@
 package com.example.cpen321application
 
-internal data class MealMember(val userId: String, val subtotalCents: Long, val extraTaxRate: String = "0")
-internal data class MealCalculation(val tipRate: String, val members: List<MealMember>)
+internal data class MealMember(val userId: String, val subtotalCents: Long, val tipRate: String = "0")
+internal data class MealCalculation(val members: List<MealMember>)
 internal data class MealTotals(val subtotal: Long, val tax: Long, val tip: Long, val shares: List<BillShare>) {
     val total get() = subtotal + tax + tip
 }
@@ -12,12 +12,11 @@ internal fun calculateMeal(input: MealCalculation): MealTotals? {
     var tip = 0L
     val shares = input.members.sortedBy { it.userId }.map { member ->
         val gst = tipCents(member.subtotalCents, "5") ?: return null
-        val extra = tipCents(member.subtotalCents, member.extraTaxRate) ?: return null
-        val gratuity = tipCents(member.subtotalCents, input.tipRate) ?: return null
+        val gratuity = tipCents(member.subtotalCents, member.tipRate) ?: return null
         subtotal += member.subtotalCents
-        tax += gst + extra
+        tax += gst
         tip += gratuity
-        BillShare(member.userId, member.subtotalCents + gst + extra + gratuity)
+        BillShare(member.userId, member.subtotalCents + gst + gratuity)
     }
     return MealTotals(subtotal, tax, tip, shares).takeIf { it.subtotal > 0 && it.total <= Money.MAX_MINOR }
 }
