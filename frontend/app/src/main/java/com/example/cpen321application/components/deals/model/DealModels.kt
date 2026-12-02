@@ -1,11 +1,14 @@
 package com.example.cpen321application.components.deals.model
 
+import com.example.cpen321application.components.posts.model.PostLocation
+
 const val MAX_STARS = 5
 const val MAX_COMMENT_LENGTH = 300
 
 enum class DealRole { SELLER, BUYER }
 
-data class DealPost(val id: String, val category: String, val price: Double?, val photoId: String?)
+// location is where the post is, with its address; the deal card shows the other user's post on a map.
+data class DealPost(val id: String, val category: String, val price: Double?, val photoId: String?, val location: PostLocation?)
 
 data class DealRating(val stars: Int, val comment: String)
 
@@ -24,6 +27,11 @@ data class Deal(
     val myRating: DealRating?,
     val theirRating: DealRating?
 )
+
+// The other user's post, whose location the card shows: their request when the user sold, their listing
+// when the user bought. Null when the other user had no post in the deal.
+val Deal.otherPost: DealPost?
+    get() = if (role == DealRole.SELLER) request else listing
 
 data class DealsPage(val deals: List<Deal>, val nextCursor: String?)
 

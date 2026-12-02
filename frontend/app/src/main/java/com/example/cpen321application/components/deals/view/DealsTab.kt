@@ -51,6 +51,7 @@ object DealsTags {
     const val RATE = "deals_rate"
     const val EDIT = "deals_edit_rating"
     const val POST_PREFIX = "deals_post_"
+    const val MAP = "deals_map"
 }
 
 @Composable
