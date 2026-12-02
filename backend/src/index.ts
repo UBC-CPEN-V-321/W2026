@@ -24,6 +24,7 @@ async function main(): Promise<void> {
           process.exitCode = FAILURE_CODE;
         });
       });
+      server.closeAllConnections(); // close() waits for open connections, and a live-update stream never finishes on its own
     });
   }
 }
