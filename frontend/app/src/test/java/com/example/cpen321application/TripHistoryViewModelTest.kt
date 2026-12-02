@@ -13,6 +13,7 @@ import com.example.cpen321application.ui.main.TRIP_CHANGE_FAILED
 import com.example.cpen321application.ui.main.TRIP_CHANGE_OFFLINE
 import com.example.cpen321application.ui.main.TRIP_DELETED
 import com.example.cpen321application.ui.main.TRIP_ENDED
+import com.example.cpen321application.ui.main.TRIP_HISTORY_FAILED
 import com.example.cpen321application.ui.main.TRIP_SAVED
 import com.example.cpen321application.ui.main.TRIP_STARTED
 import com.example.cpen321application.ui.main.TripHistoryViewModel
@@ -150,6 +151,23 @@ class TripHistoryViewModelTest {
 
         assertEquals(TripStatus.CANCELLED, statusOf("a"))
         assertEquals(testRoute(), viewModel.activeTrip?.route)
+    }
+
+    // View Trip History 2a: the end-to-end tests can't reach it (see Testing.md 4.2), so it's checked here
+    @Test
+    fun loadingFailureShowsTheMessageAndRetryLoads() {
+        api.failure = IOException()
+        viewModel.load(onUnauthorized)
+
+        assertEquals(TRIP_HISTORY_FAILED, viewModel.loadError)
+        assertNull(viewModel.trips)
+
+        api.failure = null
+        api.trips.add(testTrip(id = "p", status = TripStatus.PLANNED))
+        viewModel.load(onUnauthorized) // Retry
+
+        assertNull(viewModel.loadError)
+        assertEquals(listOf("p"), viewModel.trips?.map { it.id })
     }
 
     @Test

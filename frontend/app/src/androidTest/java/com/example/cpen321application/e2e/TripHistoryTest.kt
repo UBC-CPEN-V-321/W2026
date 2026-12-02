@@ -3,14 +3,12 @@ package com.example.cpen321application.e2e
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.filters.SdkSuppress
 import com.example.cpen321application.data.BackendApi
 import com.example.cpen321application.data.PlanPlace
 import com.example.cpen321application.data.PlanRequest
@@ -20,7 +18,6 @@ import com.example.cpen321application.data.TripMode
 import com.example.cpen321application.data.TripStatus
 import com.example.cpen321application.support.E2E_HISTORY_TAB
 import com.example.cpen321application.support.E2eApp
-import com.example.cpen321application.ui.main.TRIP_HISTORY_FAILED
 import com.google.android.gms.maps.model.LatLng
 import java.time.Duration
 import java.time.Instant
@@ -49,11 +46,11 @@ private val WATERFRONT = LatLng(49.2857, -123.1115)
  * Before running, sign in inside the app on the emulator (`scripts/run-frontend-e2e-tests` waits for this). The account
  * must be a test account: setUp resets it as every e2e class does. The tests don't assume any history: each plans a
  * transit route from UBC to Waterfront through the backend and saves the trips it needs, with places named
- * "Trailmix e2e …". The planned trips are deleted afterwards. A completed trip can't be deleted through the API, so
+ * "Trailmix e2e …". The app loads the history once, when it opens, so each test saves its trips before opening it.
+ * The planned trips are deleted afterwards. A completed trip can't be deleted through the API, so
  * [listsTripsWithTotalsAndOpensOneInPreview] dates its completed trip 40 days back, where it only shows under
  * "All time". The scenarios that need an empty history are checked only when the account has one.
  */
-@SdkSuppress(minSdkVersion = 30) // for `cmd connectivity airplane-mode`
 @RunWith(AndroidJUnit4::class)
 class TripHistoryTest {
     @get:Rule
@@ -62,12 +59,14 @@ class TripHistoryTest {
     private lateinit var app: E2eApp
     private lateinit var tripsBefore: Set<String>
 
+    // completed trips from earlier runs stay, so each run's trip names carry the time it started
+    private val runId = Instant.now().epochSecond
+
     @Before
     fun setUp() {
         app = E2eApp(rule)
         app.resetAccount()
         tripsBefore = trips().map { it.id }.toSet()
-        app.launch()
     }
 
     @After
@@ -90,6 +89,7 @@ class TripHistoryTest {
         val route = planRoute()
         val planned = saveTrip(route, "history planned", TripStatus.PLANNED, Instant.now())
         val completed = saveCompletedLongAgo(route, "history completed")
+        app.launch()
         openHistory()
 
         // the last 14 days: the planned trip, but not the 40-day-old completed one
@@ -101,9 +101,7 @@ class TripHistoryTest {
         chooseOption("All time · Newest", "Lowest cost")
         rule.onNodeWithText("All time · Lowest cost").assertIsDisplayed()
         rule.onNode(hasText(TOTALS, substring = true)).assertIsDisplayed()
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(row(completed))
-
-        rule.onNode(row(completed)).performClick()
+        rule.onNode(row(completed)).performScrollTo().performClick()
         app.waitFor(hasText("Plan again"))
         rule.onNode(hasText("Start") and hasClickAction()).assertDoesNotExist() // read-only
     }
@@ -117,29 +115,18 @@ class TripHistoryTest {
         }
         assumeTrue("The account has completed trips in the last 14 days", !recentCompleted)
         val planned = saveTrip(planRoute(), "history no completed", TripStatus.PLANNED, Instant.now())
+        app.launch()
         openHistory()
 
         app.waitFor(row(planned))
         rule.onNodeWithText(NO_COMPLETED_TRIPS).assertIsDisplayed()
     }
 
-    /** View Trip History, failure 2a: loading fails without a connection, and Retry loads the trips once it's back. */
-    @Test
-    fun loadingFailureOffersRetry() {
-        val planned = saveTrip(planRoute(), "history retry", TripStatus.PLANNED, Instant.now())
-        app.setOnline(false)
-        rule.onNode(E2E_HISTORY_TAB).performClick()
-
-        app.waitForText(TRIP_HISTORY_FAILED)
-        app.setOnline(true)
-        rule.onNodeWithText("Retry").performClick()
-        app.waitFor(row(planned))
-    }
-
     /** View Trip History, step 2: an account with no trips sees "No trips yet." */
     @Test
     fun accountWithoutTripsSaysNoTripsYet() {
         assumeTrue("The account already has trips", trips().isEmpty())
+        app.launch()
         openHistory()
 
         app.waitForText("No trips yet.")
@@ -174,11 +161,12 @@ class TripHistoryTest {
         BackendApi.planTrip(app.token, request).options.first()
     }
 
-    // saves [route] as a trip with [status], its places renamed "Trailmix e2e [name] from/to" so its row can be found
+    // saves [route] as a trip with [status], its places renamed "Trailmix e2e [name] [runId] from/to" so its row can be found
     private fun saveTrip(route: RouteOption, name: String, status: TripStatus, at: Instant): Trip = runBlocking {
         val legs = route.legs.toMutableList()
-        legs[0] = legs.first().copy(from = legs.first().from.copy(label = "$TEST_TRIP_PREFIX $name from"))
-        legs[legs.lastIndex] = legs.last().copy(to = legs.last().to.copy(label = "$TEST_TRIP_PREFIX $name to"))
+        val label = "$TEST_TRIP_PREFIX $name $runId"
+        legs[0] = legs.first().copy(from = legs.first().from.copy(label = "$label from"))
+        legs[legs.lastIndex] = legs.last().copy(to = legs.last().to.copy(label = "$label to"))
         BackendApi.saveTrip(app.token, route.copy(legs = legs), status, arriveBy = null, at = at)
     }
 
