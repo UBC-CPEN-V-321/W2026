@@ -12,11 +12,11 @@
 
 ### Commit Hash Where Codacy Ran
 
-Codacy analyzed `4d4d5e360f3d8c9ef7317ae676fc0a55ba7f926c`, the latest commit on `main`. The analysis ended at 2026-11-29 09:32:40 UTC. The report recorded 0 new issues and 0 fixed issues, and Codacy's branch statistics showed 0 outstanding issues. [GitHub commit](https://github.com/WYJ529/Ledger/commit/4d4d5e360f3d8c9ef7317ae676fc0a55ba7f926c) · [Codacy commit result](https://api.codacy.com/api/v3/analysis/organizations/gh/WYJ529/repositories/Ledger/commits/4d4d5e360f3d8c9ef7317ae676fc0a55ba7f926c) · [Codacy branch statistics](https://api.codacy.com/api/v3/analysis/organizations/gh/WYJ529/repositories/Ledger/commit-statistics?branch=main&days=7)
+Codacy analyzed `0d9bed470bfe5d2509058256184fc897cd7e02af`, the latest commit on `main`. The analysis ended at 2026-12-02 20:48:16 UTC. The report recorded 0 new issues and 0 fixed issues, and Codacy's branch statistics showed 0 outstanding issues. [GitHub commit](https://github.com/WYJ529/Ledger/commit/0d9bed470bfe5d2509058256184fc897cd7e02af) · [Codacy commit result](https://api.codacy.com/api/v3/analysis/organizations/gh/WYJ529/repositories/Ledger/commits/0d9bed470bfe5d2509058256184fc897cd7e02af) · [Codacy branch statistics](https://api.codacy.com/api/v3/analysis/organizations/gh/WYJ529/repositories/Ledger/commit-statistics?branch=main&days=7)
 
 ### Unfixed Issues per Codacy Category
 
-The counts below are from the public Codacy `main` category breakdown at `4d4d5e3`. [Codacy Overview](https://app.codacy.com/gh/WYJ529/Ledger/dashboard) · [Category breakdown data](https://api.codacy.com/api/v3/analysis/organizations/gh/WYJ529/repositories/Ledger/category-overviews?branch=main)
+The counts below are from the public Codacy `main` category breakdown at `0d9bed4`. [Codacy Overview](https://app.codacy.com/gh/WYJ529/Ledger/dashboard) · [Category breakdown data](https://api.codacy.com/api/v3/analysis/organizations/gh/WYJ529/repositories/Ledger/category-overviews?branch=main)
 
 | Category | Unfixed issues |
 | --- | ---: |
@@ -43,7 +43,7 @@ The public `main` issues search returned an empty result, the issue overview ret
 
 ### Unfixed Issues and Justifications
 
-There were no reported open issues requiring individual justifications. The analysis logs list detekt, ESLint and Trivy as the only code-checking tools, and all three completed successfully. [Codacy analysis logs](https://api.codacy.com/api/v3/analysis/organizations/gh/WYJ529/repositories/Ledger/commits/4d4d5e360f3d8c9ef7317ae676fc0a55ba7f926c/logs)
+There were no reported open issues requiring individual justifications. The analysis logs list detekt, ESLint and Trivy as the only code-checking tools, and all three completed successfully. [Codacy analysis logs](https://api.codacy.com/api/v3/analysis/organizations/gh/WYJ529/repositories/Ledger/commits/0d9bed470bfe5d2509058256184fc897cd7e02af/logs)
 
 ## 3. Manual Code Review
 
