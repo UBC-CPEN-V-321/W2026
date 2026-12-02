@@ -16,7 +16,7 @@ internal class GroupBillFullStackE2eTest : FullStackE2eTest() {
         ui.openGroup(group)
         ui.waitFor("Full-stack groceries")
         ui.waitFor("Paid by ${owner.name} · Equal split")
-        ui.waitFor("Your allocated share: CAD 15.00")
+        ui.waitFor("CAD 15.00")
         ui.button("View split").performClick()
         ui.waitFor("${owner.name}: CAD 15.00")
         ui.waitFor("${member.name}: CAD 15.00")

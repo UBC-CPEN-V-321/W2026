@@ -85,11 +85,9 @@ class BillDraftCalculationTest {
         val calc = newDraft("custom", "") {
             selected = listOf("a", "b")
             custom = mapOf("a" to "20.00", "b" to "30.00")
-            tipChoice = "15"
-            extraEnabled = mapOf("b" to true)
-            extraRates = mapOf("b" to "10")
+            tipRates = mapOf("a" to "15", "b" to "10")
         }.calculate(group, 2, null)
-        val meal = MealCalculation("15", listOf(MealMember("a", 2000), MealMember("b", 3000, "10")))
+        val meal = MealCalculation(listOf(MealMember("a", 2000, "15"), MealMember("b", 3000, "10")))
         val expected = requireNotNull(calculateMeal(meal))
         assertTrue(calc.valid)
         assertEquals(expected, calc.mealTotals)
@@ -110,15 +108,13 @@ class BillDraftCalculationTest {
     }
 
     @Test fun mealBillReopensWithItsRatesAndShares() {
-        val meal = MealCalculation("15", listOf(MealMember("a", 2000), MealMember("b", 3000, "10")))
+        val meal = MealCalculation(listOf(MealMember("a", 2000, "15"), MealMember("b", 3000, "10")))
         val totals = requireNotNull(calculateMeal(meal))
         val bill = GroupBill("bill", "Dinner", totals.total, "a", "custom", "", totals.shares, customCalculation = meal)
         val draft = BillDraft.from(group, bill, "a", 2)
         assertFalse(draft.legacy)
-        assertEquals("15", draft.tipChoice)
         assertEquals(mapOf("a" to "20.00", "b" to "30.00", "c" to ""), draft.custom)
-        assertEquals(mapOf("a" to false, "b" to true, "c" to false), draft.extraEnabled)
-        assertEquals(mapOf("a" to "0", "b" to "10", "c" to "7"), draft.extraRates)
+        assertEquals(mapOf("a" to "15", "b" to "10", "c" to "0"), draft.tipRates)
         val calc = draft.calculate(group, 2, bill)
         assertTrue(calc.valid)
         assertEquals(totals.shares, calc.shares)

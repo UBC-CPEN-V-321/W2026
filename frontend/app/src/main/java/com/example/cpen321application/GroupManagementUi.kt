@@ -17,26 +17,18 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.UUID
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CreateGroupForm(busy: Boolean, error: String?, onSubmit: (String, String, String, String) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var currency by rememberSaveable { mutableStateOf("CAD") }
     val requestId = rememberSaveable { UUID.randomUUID().toString() }
-    Text(t("Create group"), style = MaterialTheme.typography.headlineMedium)
-    Text(t("You will be the owner. Invite your friends after creating the group."))
     OutlinedTextField(name, { name = it.take(60) }, label = { Text(t("Group name *")) }, enabled = !busy,
         singleLine = true, modifier = Modifier.fillMaxWidth())
     OutlinedTextField(description, { description = it.take(240) }, label = { Text(t("Description (optional)")) },
         enabled = !busy, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
     Text(t("Group currency"), style = MaterialTheme.typography.titleMedium)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        LedgerDomain.currencies.forEach { item ->
-            FilterChip(selected = currency == item, onClick = { currency = item }, label = { Text(item) }, enabled = !busy)
-        }
-    }
-    Text(t("All expenses in this group use the same currency."), style = MaterialTheme.typography.bodyMedium)
+    CurrencyMenu(currency, !busy) { currency = it }
     error?.let { Text(t(it), color = MaterialTheme.colorScheme.error) }
     PrimaryBarButton(onClick = { onSubmit(name.trim(), description.trim(), currency, requestId) }, enabled = !busy && name.trim().isNotEmpty(),
         modifier = Modifier.fillMaxWidth()) { Text(if (busy) t("Creating…") else t("Create group")) }
@@ -48,7 +40,6 @@ internal fun InviteShareDialog(groupName: String, inviterName: String, invitatio
     val context = LocalContext.current
     val link = invitation?.link
     val expiresAt = invitation?.expiresAt
-    var copied by remember(link) { mutableStateOf(false) }
     AlertDialog(onDismissRequest = { if (!busy) onClose() }, title = { Text(tf("Invite to %1\$s", groupName)) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -58,15 +49,13 @@ internal fun InviteShareDialog(groupName: String, inviterName: String, invitatio
                 OutlinedTextField(link, {}, readOnly = true, label = { Text(t("Invitation link")) }, modifier = Modifier.fillMaxWidth(), maxLines = 4)
                 val expiry = runCatching { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(L10n.locale).withZone(ZoneId.systemDefault()).format(Instant.parse(expiresAt)) }.getOrNull()
                 if (expiry != null) Text(tf("Expires %1\$s", expiry), style = MaterialTheme.typography.bodySmall)
-                Text(t("You can also paste this link into Join group in Ledger."), style = MaterialTheme.typography.bodyMedium)
-                if (copied) Text(t("Link copied"), color = MaterialTheme.colorScheme.primary)
             }
         }
     }, confirmButton = {
         if (link != null) {
             BarButton(onClick = {
                 (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(t("Ledger invitation"), link))
-                copied = true
+                android.widget.Toast.makeText(context, t("Link copied"), android.widget.Toast.LENGTH_SHORT).show()
             }) { Text(t("Copy link")) }
             BarButton(onClick = {
                 val share = Intent(Intent.ACTION_SEND).apply {

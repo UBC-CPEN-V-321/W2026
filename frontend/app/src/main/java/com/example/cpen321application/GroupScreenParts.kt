@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.snapshotFlow
@@ -96,11 +97,18 @@ private suspend fun syncImportedShares(state: GroupScreenState, summary: GroupEx
 @Composable
 internal fun GroupHeader(state: GroupScreenState, onBack: () -> Unit) {
     val current = state.summary
-    val showSettingsButton = current != null && !state.creating && !state.editing && !state.settingsOpen
-    // As tall as the back button, so the group list does not move when the status appears without one.
+    val backLabel = state.backLabel
+    if (backLabel == null || state.creating) {
+        TabHeader(if (state.creating) t("Create Group") else t("Groups")) {
+            GroupLiveStatus(state, Modifier.weight(1f).padding(start = 12.dp))
+            if (backLabel != null) BackBar(backLabel, onClick = onBack, enabled = !state.request.working)
+        }
+        return
+    }
+    val showSettingsButton = current != null && !state.editing && !state.settingsOpen
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        state.backLabel?.let { BackBar(it, onClick = onBack, enabled = !state.request.working) }
+        BackBar(backLabel, onClick = onBack, enabled = !state.request.working)
         GroupLiveStatus(state, Modifier.weight(1f))
         if (showSettingsButton) BarIconButton(onClick = { state.settingsOpen = true; state.request.error = null }, enabled = !state.request.working) {
             Icon(painterResource(R.drawable.ic_group_settings), contentDescription = t("Group settings"))
@@ -108,7 +116,7 @@ internal fun GroupHeader(state: GroupScreenState, onBack: () -> Unit) {
     }
     val title = when {
         state.settingsOpen -> t("Group settings")
-        current != null && !state.creating && !state.editing -> "${current.group.name} (${current.members.size})"
+        current != null && !state.editing -> current.group.name
         else -> t("Group expenses")
     }
     Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -146,13 +154,16 @@ internal fun GroupLoadStatus(state: GroupScreenState) {
 /** The list of the member's groups, with Create group and Join group. */
 @Composable
 internal fun GroupList(state: GroupScreenState) {
+    if (state.showLeftGroupNotice) {
+        DisposableEffect(state) { onDispose { state.showLeftGroupNotice = false } }
+        TransientNotice("You left the group.") { state.showLeftGroupNotice = false }
+    }
     PrimaryBarButton(onClick = { state.creating = true; state.request.error = null }, modifier = Modifier.fillMaxWidth()) {
         Text(t("Create group"))
     }
-    BarButton(onClick = { state.joinOpen = true }, modifier = Modifier.fillMaxWidth()) { Text(t("Join group")) }
+    BarButton(onClick = { state.showLeftGroupNotice = false; state.joinOpen = true }, modifier = Modifier.fillMaxWidth()) { Text(t("Join group")) }
     if (state.groups.isEmpty()) {
         Text(t("No groups yet"), style = MaterialTheme.typography.titleLarge)
-        Text(t("Groups you belong to will appear here. Once a group is available, you can add and split its expenses."))
     }
     state.groups.forEach { group ->
         BarButton(onClick = { state.openGroup(group.id) }, modifier = Modifier.fillMaxWidth()) {
@@ -213,8 +224,7 @@ private fun GroupOverview(state: GroupScreenState, current: GroupExpenseSummary,
         Text(state.openSplits.singleOrNull()?.let { tf("Claim items · %1\$s", it.description) }
             ?: tf("Claim items · %1\$d open splits", state.openSplits.size))
     }
-    if (current.expenses.isEmpty()) Text(t("No expenses yet. Add your first shared bill."))
-    else Text(t("Expenses"), style = MaterialTheme.typography.titleLarge)
+    if (current.expenses.isNotEmpty()) Text(t("Expenses"), style = MaterialTheme.typography.titleLarge)
     if (current.expenseCount > current.expenses.size) {
         Text(tf("Showing the latest %1\$d expenses. Totals include all %2\$d expenses.", current.expenses.size, current.expenseCount))
     }

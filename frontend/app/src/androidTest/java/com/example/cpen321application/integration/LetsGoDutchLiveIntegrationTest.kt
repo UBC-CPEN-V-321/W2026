@@ -29,19 +29,18 @@ internal class LetsGoDutchLiveIntegrationTest : LiveGroupIntegrationTestBase() {
         ui.openGroup(groupName)
         ui.openManualBill("Dutch dinner", "18.00")
         ui.button("Let’s Go Dutch").performClick()
-        ui.waitFor("Start a split session")
+        ui.waitFor("Receipt description")
         enterItems()
         ui.button("Start split session").performClick()
-        ui.waitFor("0 / 2 units claimed")
+        ui.waitFor("Burger")
 
         val split = objects(backend.snapshot(member, groupId).getJSONArray("splitSessions")).single()
         val burger = objects(split.getJSONArray("units")).single { it.getString("description") == "Burger" }
         backend.claim(member, split.getString("id"), burger.getString("unitId"), split.getInt("version"))
         ui.waitFor("Claimed by ${member.name}")
-        ui.waitFor("1 / 2 units claimed")
 
         ui.button("Claim").performClick()
-        ui.waitFor("2 / 2 units claimed")
+        ui.waitFor("Claimed by ${owner.name}")
         ui.button("Finalize split").performClick()
         ui.waitFor("Finalized · saved to group expenses")
 

@@ -12,8 +12,8 @@ describe('Unmocked: ledger calculation interfaces', () => {
   // Expected output: CAD 9.00 / 11.00, a signed CAD balance and a whole-yen conversion.
   test('uses consistent minor units across splitting, balances and conversion', () => {
     const ids = ['amy', 'ben'];
-    const meal = calculateMeal({ tipRate: '0', members: [...ids].reverse().map(userId => ({
-      userId, subtotal: '10.00', extraTaxRate: '0',
+    const meal = calculateMeal({ members: [...ids].reverse().map(userId => ({
+      userId, subtotal: '10.00', tipRate: '0',
     })) }, ids);
     expect(meal.amountCents).toBe(2100);
     const deduction = parseAdjustment('-2');

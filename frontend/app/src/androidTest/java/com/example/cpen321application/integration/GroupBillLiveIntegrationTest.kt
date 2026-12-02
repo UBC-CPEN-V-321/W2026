@@ -33,7 +33,7 @@ internal class GroupBillLiveIntegrationTest : LiveGroupIntegrationTestBase() {
         // The app stays on the new group's page; the member's join reaches it as a live update.
         val groupId = backend.groupNamed(owner, groupName)
         backend.join(owner, member, groupId)
-        ui.waitFor("· 2 members")
+        ui.waitFor(member.name)
 
         ui.openManualBill("Full-stack groceries", "30.00")
         ui.button("Save expense").performClick()

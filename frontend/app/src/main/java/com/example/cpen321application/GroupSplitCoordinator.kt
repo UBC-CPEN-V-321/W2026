@@ -64,7 +64,7 @@ internal class GroupSplitCoordinator(
             refresh = { refreshSnapshot() },
             clear = { if (pending.operation?.key == operation.key) pending.operation = null },
         )
-        if (recovered) state.notice = "The pending action was accepted. State refreshed from the server."
+        if (recovered) state.notice = operation.successMessage?.let { "The pending action was accepted. State refreshed from the server." }
     }
 
     suspend fun recoverLiveState() {

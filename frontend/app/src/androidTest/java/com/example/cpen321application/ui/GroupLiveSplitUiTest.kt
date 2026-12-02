@@ -58,10 +58,8 @@ class GroupLiveSplitUiTest {
             SplitSessionContent(partial, members, "a", isOwner = true, enabled = true, onClaim = { _, _ -> }, onFinalize = {})
         } }
         compose.onNodeWithText("Paid by Joy · CAD 6.00").assertIsDisplayed()
-        compose.onNodeWithText("Assigned CAD 5.00 · Unassigned CAD 1.00").assertIsDisplayed()
         compose.onNodeWithText("Joy: CAD 2.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Alex: CAD 3.00").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("2 / 3 units claimed · session version 2").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun availableUnitCanBeClaimedOwnUnitReleasedAndOthersAreTaken() {
@@ -110,7 +108,7 @@ class GroupLiveSplitUiTest {
         compose.setContent { TestPage {
             SplitSessionContent(finalized, members, "a", isOwner = true, enabled = true, onClaim = { _, _ -> }, onFinalize = {})
         } }
-        compose.onNodeWithText("Finalized · expense expense-1").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Finalized · saved to group expenses").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Claim").assertDoesNotExist()
         compose.onNodeWithText("Release").assertDoesNotExist()
         compose.onNodeWithText("Finalize split").assertDoesNotExist()

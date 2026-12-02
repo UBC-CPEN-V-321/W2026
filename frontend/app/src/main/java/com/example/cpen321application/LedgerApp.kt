@@ -124,7 +124,8 @@ internal fun LedgerApp(
                 Column(
                     Modifier.fillMaxSize().statusBarsPadding()
                         .then(if (showingAuth) Modifier.navigationBarsPadding() else Modifier)
-                        .imePadding().verticalScroll(scrollState).padding(24.dp),
+                        .imePadding().verticalScroll(scrollState).padding(start = TabContentPadding, top = TabContentPadding,
+                            end = TabContentPadding, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     // Reselecting Group starts at the group list, including from a nested form.

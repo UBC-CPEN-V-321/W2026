@@ -39,7 +39,7 @@ class SharedRulesTest {
             proportionalShares(mapOf("b" to 333333333333L, "a" to 333333333333L), 333333333334L))
         assertEquals(listOf(666700000000L, 333300000000L),
             percentageBillShares(Money.MAX_MINOR, listOf("b" to 3333, "a" to 6667)).map { it.amountCents })
-        val meal = requireNotNull(calculateMeal(MealCalculation("33.33", listOf(MealMember("a", 500000000001L)))))
+        val meal = requireNotNull(calculateMeal(MealCalculation(listOf(MealMember("a", 500000000001L, "33.33")))))
         assertEquals(691650000001L, meal.total)
     }
 

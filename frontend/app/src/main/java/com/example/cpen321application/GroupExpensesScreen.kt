@@ -37,13 +37,9 @@ internal fun GroupSummaryContent(summary: GroupExpenseSummary, selfId: String) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(t("Total group spending"))
             Text(Money.display(summary.totalCents, currency), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text(tf("%1\$d expenses · %2\$d members", summary.expenseCount, summary.members.size))
-            val mine = summary.memberShares.find { it.userId == selfId }?.amountCents ?: 0L
-            Text(tf("Your allocated share: %1\$s", Money.display(mine, currency)))
         }
     }
     Text(t("Allocated shares"), style = MaterialTheme.typography.titleMedium)
-    Text(t("Each member's portion of recorded expenses. These amounts do not track repayments."), style = MaterialTheme.typography.bodyMedium)
     summary.members.forEach { member ->
         val cents = summary.memberShares.find { it.userId == member.id }?.amountCents ?: 0L
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -88,7 +84,7 @@ internal fun BillCard(bill: GroupBill, summary: GroupExpenseSummary, onEdit: (()
             }
             BarButton(onClick = { expanded = !expanded }) { Text(if (expanded) t("Hide split") else t("View split")) }
             if (bill.canEdit && onEdit != null) BarButton(onClick = onEdit) { Text(t("Edit expense")) }
-            if (bill.canEdit && onDelete != null) BarButton(onClick = onDelete) { Text(t("Delete expense"), color = MaterialTheme.colorScheme.error) }
+            if (bill.canDelete && onDelete != null) BarButton(onClick = onDelete) { Text(t("Delete expense"), color = MaterialTheme.colorScheme.error) }
             if (onImport != null) BarButton(onClick = onImport, enabled = !imported) { Text(if (imported) t("Imported") else t("Import my share")) }
             if (expanded) bill.shares.forEach { share ->
                 val percentage = share.percentageBasisPoints?.let { " · ${Money.format((it).toLong())}%" }.orEmpty()

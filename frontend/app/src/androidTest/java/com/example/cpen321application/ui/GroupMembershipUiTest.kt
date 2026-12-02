@@ -79,10 +79,9 @@ class GroupMembershipUiTest {
         compose.onAllNodesWithText("Taylor").assertCountEquals(1)
         waitFor("Members (3)")
         compose.onNodeWithContentDescription("Back to group expenses").performScrollTo().performClick()
-        waitFor("Roommates (3)")
-        compose.onNodeWithText("0 expenses · 3 members").assertExists()
+        waitFor("Roommates")
         compose.runOnIdle { live.membershipChanged(GroupMembershipChange.Joined) }
-        waitFor("Roommates (3)")
+        waitFor("Roommates")
     }
 
     @Test fun preservesCustomDraftTaxTipAndPayerAcrossJoinAndRosterReordering() {
@@ -90,21 +89,18 @@ class GroupMembershipUiTest {
         compose.onNodeWithText("+ Add a bill").performScrollTo().performClick()
         compose.onNodeWithText("Description").performTextInput("Unfinished dinner")
         compose.onNodeWithText("Custom amounts").performClick()
-        // The chips sit in a horizontal row, whose scroll does not move the page; bring the row on screen first.
-        compose.onNodeWithText("Tip percent (0–100, custom allowed)").performScrollTo()
-        compose.onNodeWithText("15%").performScrollTo().performClick()
+        compose.onNodeWithText("Tip percent · Joy").performScrollTo().performTextReplacement("15")
         compose.onNodeWithContentDescription("Paid by Alex").performScrollTo().performClick()
         compose.onNodeWithText("Pretax amount · Joy").performScrollTo().performTextInput("20.00")
         compose.onNodeWithText("Pretax amount · Alex").performScrollTo().performTextInput("30.00")
-        compose.onNodeWithContentDescription("Extra tax for Alex").performScrollTo().performClick()
-        compose.onNodeWithText("Extra tax % · Alex").performScrollTo().performTextReplacement("10")
+        compose.onNodeWithText("Tip percent · Alex").performScrollTo().performTextReplacement("10")
         joined(reorder = true)
         waitFor("Taylor")
         compose.onNodeWithText("Description").performScrollTo().assertTextContains("Unfinished dinner")
         compose.onNodeWithText("Pretax amount · Alex").performScrollTo().assertTextContains("30.00")
         compose.onNodeWithText("Pretax amount · Joy").performScrollTo().assertTextContains("20.00")
-        compose.onNodeWithText("Extra tax % · Alex").performScrollTo().assertTextContains("10")
-        compose.onNodeWithText("Total: CAD 63.00").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Tip percent · Alex").performScrollTo().assertTextContains("10")
+        compose.onNodeWithText("Total: CAD 58.50").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Paid by Alex").assertIsSelected()
         compose.onNodeWithContentDescription("Paid by Taylor").assertIsNotSelected()
         compose.onNodeWithContentDescription("Include Taylor in split").assertIsOff()
@@ -145,12 +141,12 @@ class GroupMembershipUiTest {
     }
 
     @Test fun keepsZeroDecimalMealInputsWhenMembershipChanges() {
-        val meal = MealCalculation("15", listOf(MealMember("a", 1000), MealMember("b", 2000, "7")))
-        val saved = GroupBill("yen-bill", "JPY dinner", 3740, "a", "custom", "2026-10-30T10:00:00Z",
-            listOf(BillShare("a", 1200), BillShare("b", 2540)), canEdit = true, revision = 4,
-            subtotalCents = 3000, taxCents = 290, tipCents = 450, customCalculation = meal)
+        val meal = MealCalculation(listOf(MealMember("a", 1000, "15"), MealMember("b", 2000, "7")))
+        val saved = GroupBill("yen-bill", "JPY dinner", 3440, "a", "custom", "2026-10-30T10:00:00Z",
+            listOf(BillShare("a", 1200), BillShare("b", 2240)), canEdit = true, revision = 4,
+            subtotalCents = 3000, taxCents = 150, tipCents = 290, customCalculation = meal)
         current.set(summary.copy(group = group.copy(currency = "JPY"), expenses = listOf(saved),
-            totalCents = 3740, expenseCount = 1, memberShares = saved.shares))
+            totalCents = 3440, expenseCount = 1, memberShares = saved.shares))
         showGroup()
         compose.onNodeWithText("Edit expense").performScrollTo().performClick()
         compose.onNodeWithText("Pretax amount · Joy").performScrollTo().assertTextContains("1000")
@@ -159,7 +155,7 @@ class GroupMembershipUiTest {
         waitFor("Taylor")
         compose.onNodeWithText("Pretax amount · Joy").performScrollTo().assertTextContains("1000")
         compose.onNodeWithText("Pretax amount · Alex").performScrollTo().assertTextContains("2000")
-        compose.onNodeWithText("Total: JPY 3740").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Total: JPY 3440").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Include Taylor in split").assertIsOff()
         compose.onNodeWithText("Save changes").performScrollTo().assertIsEnabled()
     }
@@ -202,12 +198,12 @@ class GroupMembershipUiTest {
             current.set(summary.copy(group = group.copy(memberCount = 4),
                 members = members + listOf(GroupMember("c", "Taylor"), GroupMember("d", "Sam"))))
             compose.runOnIdle { live.membershipChanged(GroupMembershipChange.Joined) }
-            waitFor("Roommates (4)")
+            compose.onNodeWithContentDescription("Group settings").performScrollTo().performClick()
             releaseFirst.countDown()
             assertTrue(firstReturned.await(10, TimeUnit.SECONDS))
             compose.waitForIdle()
-            compose.onNodeWithText("Roommates (4)").assertExists()
-            compose.onNodeWithText("Roommates (3)").assertDoesNotExist()
+            waitFor("Members (4)")
+            compose.onNodeWithText("Members (3)").assertDoesNotExist()
         } finally { releaseFirst.countDown() }
     }
 

@@ -59,6 +59,7 @@ internal class GroupScreenState(selectedId: String?, creating: Boolean) {
     private var groupsLoaded by mutableStateOf(false)
     private var loads = 0
     var notice by mutableStateOf<String?>(null)
+    var showLeftGroupNotice by mutableStateOf(false)
     var revision by mutableIntStateOf(0)
     val request = RequestState()
 
@@ -151,6 +152,7 @@ internal class GroupScreenState(selectedId: String?, creating: Boolean) {
     }
 
     fun openGroup(id: String) {
+        notice = null
         summary = null
         openSplits = emptyList()
         selectedId = id
@@ -305,7 +307,6 @@ internal class GroupActions(
 
     fun removeMember(groupId: String, memberId: String) = manage {
         withContext(Dispatchers.IO) { GroupManagementApi.removeMember(session.token, groupId, memberId) }
-        state.notice = "Member removed."
         state.refresh()
     }
 
@@ -314,7 +315,8 @@ internal class GroupActions(
         state.settingsOpen = false
         state.selectedId = null
         state.summary = null
-        state.notice = if (deleted) "Group deleted for all members." else "You left the group."
+        state.notice = if (deleted) "Group deleted for all members." else null
+        state.showLeftGroupNotice = !deleted
         state.refresh()
     }
 

@@ -89,7 +89,7 @@ internal fun AccountScreen(session: Session, onAccountUpdated: (Account) -> Unit
     if (page != AccountPage.Home) BackBar("Back", onClick = { page = AccountPage.Home })
     when (page) {
         AccountPage.Home -> {
-            Text(t("Me"), style = MaterialTheme.typography.headlineMedium)
+            TabHeader(t("Me"))
             if (loggingOut) LinearProgressIndicator(Modifier.fillMaxWidth())
             notice?.let { Text(t(it), modifier = Modifier.testTag("account-notice")) }
             AccountProfileCard(session, !loggingOut, onEdit = { page = AccountPage.Settings }, onUpdated = onAccountUpdated,
@@ -113,7 +113,7 @@ internal fun AccountScreen(session: Session, onAccountUpdated: (Account) -> Unit
         }
         AccountPage.Notifications -> NotificationSettings(preferences)
         AccountPage.Contact -> ContactSettings()
-        AccountPage.CloudSaves -> if (cloudSaves != null) CloudSavesPage(cloudSaves, session, localRecordCount)
+        AccountPage.CloudSaves -> if (cloudSaves != null) CloudSavesPage(cloudSaves, session)
         AccountPage.Settings -> Unit
     }
     if (confirmDelete) DeleteAccountDialog(deleting, deleteError, onDismiss = { confirmDelete = false }, onConfirm = ::deleteAccount)
@@ -161,7 +161,7 @@ internal fun GuestAccountScreen(notice: String?, page: GuestPage, onPageChange: 
     if (page == GuestPage.Contact) BackBar("Back", onClick = { onPageChange(GuestPage.Home) })
     when (page) {
         GuestPage.Home -> {
-            Text(t("Me"), style = MaterialTheme.typography.headlineMedium)
+            TabHeader(t("Me"))
             (message ?: notice)?.let { Text(t(it), modifier = Modifier.testTag("account-notice")) }
             GuestProfileCard(onSignIn = { onPageChange(GuestPage.SignIn) }, onSignUp = { onPageChange(GuestPage.SignUp) })
             AccountSectionTitle("Preferences")

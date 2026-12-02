@@ -88,7 +88,7 @@ export function groupExpensesRouter(users: UserStore, sessions: SessionStore): R
       allocations: { _id: Types.ObjectId; amountCents: number }[];
       recent: Parameters<typeof expenseJson>[0][];
     }>([
-      { $match: { groupId: group._id } },
+      { $match: { groupId: group._id, deletedAt: null } },
       { $facet: {
         totals: [{ $group: { _id: null, totalCents: { $sum: '$amountCents' }, expenseCount: { $sum: 1 } } }],
         allocations: [{ $unwind: '$shares' }, { $group: { _id: '$shares.userId', amountCents: { $sum: '$shares.amountCents' } } }],
@@ -103,10 +103,11 @@ export function groupExpensesRouter(users: UserStore, sessions: SessionStore): R
       group: { ...groupJson(group), members },
       ...totals,
       memberShares: (summary?.allocations ?? []).map(item => ({ userId: item._id.toString(), amountCents: item.amountCents })),
-      expenses: (summary?.recent ?? []).map(expense => ({ ...expenseJson(expense), importedByMe: importedByUser(expense, user.id),
-        canEdit: !('splitSessionId' in expense && expense.splitSessionId) &&
-          (expense.createdBy.toString() === user.id || group.ownerId.toString() === user.id),
-      })),
+      expenses: (summary?.recent ?? []).map(expense => {
+        const canDelete = expense.createdBy.toString() === user.id || group.ownerId.toString() === user.id;
+        return { ...expenseJson(expense), importedByMe: importedByUser(expense, user.id), canDelete,
+          canEdit: canDelete && !('splitSessionId' in expense && expense.splitSessionId) };
+      }),
       recentLimit: 50,
     });
   }));
@@ -156,7 +157,7 @@ export function groupExpensesRouter(users: UserStore, sessions: SessionStore): R
     const expenseId = req.params.expenseId;
     const existing = typeof expenseId === 'string' && /^[a-f\d]{24}$/i.test(expenseId)
       ? await ExpenseModel.findOne().setOptions({ sanitizeFilter: true })
-        .where('_id').equals(new Types.ObjectId(expenseId))
+        .where('_id').equals(new Types.ObjectId(expenseId)).where('deletedAt').equals(null)
         .where('groupId').equals(group._id).lean()
       : null;
     if (!existing) { res.status(404).json({ error: 'Expense not found.' }); return; }
@@ -197,13 +198,10 @@ export function groupExpensesRouter(users: UserStore, sessions: SessionStore): R
     const expenseId = req.params.expenseId;
     const existing = typeof expenseId === 'string' && /^[a-f\d]{24}$/i.test(expenseId)
       ? await ExpenseModel.findOne().setOptions({ sanitizeFilter: true })
-        .where('_id').equals(new Types.ObjectId(expenseId))
+        .where('_id').equals(new Types.ObjectId(expenseId)).where('deletedAt').equals(null)
         .where('groupId').equals(group._id).lean()
       : null;
     if (!existing) { res.status(404).json({ error: 'Expense not found.' }); return; }
-    if (existing.splitSessionId) {
-      res.status(409).json({ error: 'Finalized receipt allocations cannot be deleted. Record a separate correction if needed.' }); return;
-    }
     if (existing.createdBy.toString() !== user.id && group.ownerId.toString() !== user.id) {
       res.status(403).json({ error: 'Only the expense creator or group owner can delete this expense.' }); return;
     }
@@ -211,10 +209,14 @@ export function groupExpensesRouter(users: UserStore, sessions: SessionStore): R
     if (!Number.isSafeInteger(revision) || revision < 0) {
       res.status(400).json({ error: 'Load the current expense version before deleting.' }); return;
     }
-    const removed = await ExpenseModel.deleteOne({ _id: existing._id, groupId: group._id,
+    const filter = { _id: existing._id, groupId: group._id, deletedAt: null,
       ...(revision === 0 ? { $or: [{ __v: 0 }, { __v: { $exists: false } }] } : { __v: revision }),
-    });
-    if (!removed.deletedCount) { res.status(409).json({ error: 'This expense changed. Review it before deleting.' }); return; }
+    };
+    // Retain the finalization's unique request ID so a concurrent replay cannot recreate a deleted bill.
+    const removed = existing.splitSessionId
+      ? (await ExpenseModel.updateOne(filter, { $set: { deletedAt: new Date() } })).modifiedCount
+      : (await ExpenseModel.deleteOne(filter)).deletedCount;
+    if (!removed) { res.status(409).json({ error: 'This expense changed. Review it before deleting.' }); return; }
     publishGroupChange(group._id.toString(), 'expense-deleted');
     res.status(204).end();
   }));

@@ -42,7 +42,7 @@ internal class CreateExpenseGroupE2eTest {
 
     @Test fun createsCadGroupWithOwnerAndInvitation() {
         openForm()
-        chip("CAD").assertIsSelected()
+        ui.button("CAD").assertIsDisplayed()
         field("Group name *").performTextReplacement(name)
         submit().performClick()
         closeInvitation()
@@ -63,14 +63,15 @@ internal class CreateExpenseGroupE2eTest {
         openForm()
         field("Group name *").performTextReplacement(name)
         field("Description (optional)").performTextReplacement(description)
-        chip("USD").performClick()
+        ui.button("CAD").performClick()
+        compose.onNodeWithText("USD").performScrollTo().performClick()
         connection("offline")
         try {
             submit().performClick()
             ui.waitFor("Can't reach the server. Check your connection and try again.")
             field("Group name *").assertTextContains(name)
             field("Description (optional)").assertTextContains(description)
-            chip("USD").assertIsSelected()
+            ui.button("USD").assertIsDisplayed()
             submit().assertIsEnabled()
             assertEquals(0, GroupExpenseApi.groups(session.token).size)
         } finally {
@@ -86,10 +87,11 @@ internal class CreateExpenseGroupE2eTest {
         ui.openGroupsTab()
         ui.button("Create group").performClick()
         ui.waitFor("Group name *")
+        compose.onNodeWithText("Create Group").assertExists()
+        compose.onNodeWithText("Group expenses").assertDoesNotExist()
     }
 
     private fun field(label: String) = compose.onNode(hasText(label) and hasSetTextAction()).performScrollTo()
-    private fun chip(currency: String) = compose.onNode(hasText(currency) and hasClickAction()).performScrollTo()
     private fun submit() = ui.button("Create group")
 
     private fun closeInvitation() {
@@ -101,7 +103,7 @@ internal class CreateExpenseGroupE2eTest {
         ui.button("Share").assertIsEnabled()
         ui.button("Done").performClick()
         ui.waitFor("Group created. You are the owner.")
-        ui.waitFor("$name (1)")
+        ui.waitFor("$name")
     }
 
     private fun checkOnlyGroup(currency: String, expectedDescription: String) {

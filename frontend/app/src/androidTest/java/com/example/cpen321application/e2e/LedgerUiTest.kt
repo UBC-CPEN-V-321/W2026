@@ -252,7 +252,7 @@ class LedgerUiTest {
         compose.onNodeWithText("Delete (2)").performClick()
         compose.onNodeWithText("Delete selected").performClick()
         awaitDashboard()
-        dashboard.performScrollToNode(hasText("2 transactions deleted."))
+        awaitNotice("2 transactions deleted.")
         assertFilteredCount(0)
         chooseKind("Income")
         assertFilteredCount(1)

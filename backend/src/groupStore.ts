@@ -48,6 +48,7 @@ const expenseSchema = new Schema({
   shares: { type: [shareSchema], required: true },
   // A retried submission cannot create the same expense twice.
   requestId: { type: String, required: true, maxlength: 80 },
+  deletedAt: { type: Date },
   // Finalized item allocations are an immutable receipt snapshot.
   splitSessionId: { type: Schema.Types.ObjectId, ref: 'SplitSession' },
   // A copy of a device-local expense; this snapshot is never synchronized back.

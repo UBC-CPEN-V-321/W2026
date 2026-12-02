@@ -25,10 +25,10 @@ internal data class PendingSplitMutation(
     val unitId: String = "",
     val action: String = "",
 ) {
-    val successMessage: String get() = when {
+    val successMessage: String? get() = when {
         type == "finalize" -> "Split finalized and added to group expenses."
         action == "claim" -> "Item claimed."
-        else -> "Item released."
+        else -> null
     }
 
     fun send(token: String): GroupSplitSession = if (type == "finalize") {

@@ -39,6 +39,9 @@ internal fun LedgerScreen(model: LedgerViewModel, session: Session? = null, onSe
                 LedgerPage.Editor, LedgerPage.ImportEditor -> TransactionEditor(model)
                 LedgerPage.Import -> ImportReviewScreen(model, session)
             }
+            model.notice?.let { message ->
+                TransientNotice(message) { if (model.notice == message) model.notice = null }
+            }
         }
     }
     LedgerDialogs(model)
@@ -98,18 +101,16 @@ private fun LedgerViewModel.hideEmptyImportActions(): Boolean =
 
 @Composable
 private fun LedgerDashboard(model: LedgerViewModel, onShare: ((LedgerRecord) -> Unit)? = null) {
-    LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.fillMaxSize().testTag("ledger-dashboard")) {
-        model.notice?.let { notice -> item { LedgerNotice(notice, model::dismissMessage) } }
+    LazyColumn(contentPadding = PaddingValues(TabContentPadding), verticalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.fillMaxSize().testTag("ledger-dashboard")) {
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(t("Overview"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                }
+            TabHeader(t("Overview")) {
+                Spacer(Modifier.weight(1f))
                 CurrencyMenu(model.baseCurrency, !model.busy, model::changeCurrency)
             }
         }
         item { MonthSelector(model) }
         item { SummaryCards(model.summary, model.baseCurrency) }
+        item { TransactionListHeader(model) }
         item {
             OutlinedTextField(value = model.search, onValueChange = model.filters::changeSearch,
                 label = { Text(t("Search merchant, category or notes")) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -120,13 +121,7 @@ private fun LedgerDashboard(model: LedgerViewModel, onShare: ((LedgerRecord) -> 
                 }
             }
         }
-        val categories = model.summary?.categories.orEmpty().filterValues { it > 0 }.entries.sortedByDescending { it.value }
-        if (categories.isNotEmpty()) item {
-            SpendingCategories(model, categories)
-        }
-        item {
-            TransactionListHeader(model)
-        }
+        item { TransactionSelection(model) }
         if (model.loading) item {
             Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         } else if (model.visibleRecords.isEmpty()) item {
@@ -229,16 +224,6 @@ private fun TransactionCard(record: LedgerRecord, busy: Boolean, selecting: Bool
 }
 
 @Composable
-internal fun LedgerNotice(message: String, onDismiss: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = PanelShape, border = inkBorder(), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(t(message), style = MaterialTheme.typography.bodyMedium)
-            BarButton(onClick = onDismiss) { Text(t("Dismiss")) }
-        }
-    }
-}
-
-@Composable
 internal fun LedgerChoice(label: String, value: String, choices: List<String>, enabled: Boolean, onChange: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -312,32 +297,16 @@ private fun LedgerDialogs(model: LedgerViewModel) {
 }
 
 @Composable
-private fun SpendingCategories(model: LedgerViewModel, categories: List<Map.Entry<String, Long>>) {
-    Panel(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(t("Spending by category"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            val total = model.summary?.expenseMinor?.toDouble()?.coerceAtLeast(1.0) ?: 1.0
-            categories.forEach { (category, amount) ->
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(t(category), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        Text(Money.display(amount, model.baseCurrency), style = MaterialTheme.typography.labelLarge)
-                    }
-                    LinearProgressIndicator(progress = { (amount / total).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun TransactionListHeader(model: LedgerViewModel) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(t("Transactions"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         Text("${model.visibleRecords.size} / ${model.records.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+@Composable
+private fun TransactionSelection(model: LedgerViewModel) {
     if (model.records.isNotEmpty()) {
-        Text(tf("Showing %1\$d of %2\$d saved transactions.", model.visibleRecords.size, model.records.size), style = MaterialTheme.typography.bodyMedium)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (model.selectingRecords) {
                 BarButton(enabled = !model.busy, onClick = model.selection::selectAllVisible) { Text(t("Select all shown")) }

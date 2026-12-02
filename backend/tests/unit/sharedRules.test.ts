@@ -29,7 +29,7 @@ test('large weighted splits remain exact and deterministic beyond floating-point
     { userId: 'b', percentage: '33.33' }, { userId: 'a', percentage: '66.67' },
   ], ['a', 'b']);
   expect(shares.map(item => item.amountCents)).toEqual([666700000000, 333300000000]);
-  const meal = calculateMeal({ tipRate: '33.33', members: [{ userId: 'a', subtotal: '5000000000.01', extraTaxRate: '0' }] }, ['a']);
+  const meal = calculateMeal({ members: [{ userId: 'a', subtotal: '5000000000.01', tipRate: '33.33' }] }, ['a']);
   expect(meal).toMatchObject({ subtotalCents: 500000000001, taxCents: 25000000000, tipCents: 166650000000, amountCents: 691650000001 });
 });
 

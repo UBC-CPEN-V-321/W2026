@@ -49,10 +49,10 @@ describe('Group money in zero-decimal currencies', () => {
     expect(splitBill(10000, 'custom', [{ userId: 'a', amount: '6000' }, { userId: 'b', amount: '4000' }], ['a', 'b'], 0))
       .toEqual([{ userId: 'a', amountCents: 6000 }, { userId: 'b', amountCents: 4000 }]);
     expect(() => splitBill(10000, 'custom', [{ userId: 'a', amount: '10000.00' }], ['a'], 0)).toThrow();
-    const meal = calculateMeal({ tipRate: '10', members: [{ userId: 'a', subtotal: '20000', extraTaxRate: '0' }] }, ['a'], 0);
+    const meal = calculateMeal({ members: [{ userId: 'a', subtotal: '20000', tipRate: '10' }] }, ['a'], 0);
     // 20,000 won + 5% GST (1,000) + 10% tip (2,000).
     expect(meal).toMatchObject({ subtotalCents: 20000, taxCents: 1000, tipCents: 2000, amountCents: 23000 });
     expect(meal.customCalculation.members[0]?.subtotal).toBe('20000');
-    expect(meal.customCalculation.tipRate).toBe('10.00');
+    expect(meal.customCalculation.members[0]?.tipRate).toBe('10.00');
   });
 });
