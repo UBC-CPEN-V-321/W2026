@@ -10,8 +10,8 @@ import { fakeGoogleRoutes, TRANSIT_PLAN } from '../helpers/google';
 
 useTestDatabase();
 
-// Wednesday 2026-11-18 at noon in B.C. (fixed UTC-7), so every request falls in the same minute
-const NOON_BC = '2026-11-18T19:00:00Z';
+// Wednesday 2037-11-18 at noon in B.C. (fixed UTC-7), so every request falls in the same minute
+const NOON_BC = '2037-11-18T19:00:00Z';
 const ADDRESS_LIMIT = 300; // the per-address /api limit
 const USER_LIMIT = 60; // the per-user signed-in limit
 const PLANS_PER_MINUTE = 10; // the per-user plan limit
