@@ -8,6 +8,7 @@
 
 | Change Date | Modified Sections | Rationale |
 | --- | --- | --- |
+| 2026-12-02 | 1 | Project Description: improve phrasing. |
 | 2026-11-28 | 2.4, 2.5, 3.7 | UC-01: selecting a document stages it locally. Extract with OpenAI submits it for recognition, and Confirm import saves the reviewed entry. |
 | 2026-11-28 | 2.1, 2.3, 2.4, 2.6, 3.1, 3.3–3.6, 3.8 | Bank statements, including CSV files, are now read by OpenAI instead of the on-device CSV parser and the backend PDF parser, so the PDF.js dependency and statement-preview route are gone. NFR-3 no longer lists CSV import as an offline action. |
 | 2026-11-28 | 3.7 | Added User lifelines and user-facing interactions to the UC-03 and UC-04 sequence diagrams. |
@@ -34,92 +35,86 @@
 | 2026-11-02 | 2.2, 3.1, 3.6, 3.7, 3.9 | Redrew all seven figures from the implementation. The CP1 figures were proposals that no longer matched the code: the use case diagram lacked several use cases, the dependency diagram placed Expense Management in the backend and omitted Group and Invitation Management, and the sequence diagrams used interfaces that do not exist. The sequence diagrams now use only the components and interfaces in the dependency diagram, as the course requires. |
 
 ## 1. Project Description
-Ledger is a native Android application for students, roommates, and friends who need personal expense records and shared-expense coordination. Personal Account Management supports manual entry, statement import, receipt recognition, duplicate review, historical currency conversion, and manual cloud saves. Expense Group Management supports invitations, membership management, shared expenses with several split methods, and live updates. With Let's Go Dutch, signed-in users can copy a personal expense into a group to split it with other members. They can also save their own share of a group expense as a new entry in their personal spending ledger.
-
-Personal records are kept on the device. Signed-in users can manually save their ledger to one of three cloud slots or restore a saved copy to replace their device ledger. They can also copy a personal expense into a group or record their share of a group expense in their personal ledger. These are one-time copies: changes made later do not carry over, and cloud saves do not automatically sync or merge records.
+Ledger is an Android application for students, roommates, and friends who need personal expense records and shared-expense coordination. Personal accounting supports manually entering transactions, bank statement import, receipt recognition, smart transaction de-duplication, currency conversion, and cloud saves for records. Expense Groups support invitations, membership management, expense distributing with several split methods. Users can further use Let's Go Dutch feature to settle several entries from one transaction live with other group members. Users can also import a personal expense into a group and export a group expense transaction to personal expense. Signed-in users can manually save their ledger to one of three cloud slots or restore a saved copy to replace their device ledger.
 
 ## 2. Requirements Specification
 
-### 2.1. Features and Current Scope
+### 2.1. Features
 
-| Feature | Implemented scope | Planned extension |
-| --- | --- | --- |
-| **Authentication and Account Management** — supporting functionality | Username/password and Google registration and sign-in; explicit linking of Google to an existing account; viewing and editing the profile (display name, cropped profile photo, password); revocable sessions; sign-out. | Per-account quotas for paid document recognition. |
-| **Feature 1 — Personal Account Management** | Local income/expense entry, editing and deletion; optional OpenAI recognition of receipts and CSV/PDF statements for signed-in users; editable import review; duplicate suggestions; historical FX quotes and local conversion; three named manual whole-ledger cloud save slots per account. | Automatic cloud synchronization and merging edits from several devices. |
-| **Feature 2 — Expense Group Management** | Create and list groups; generate, preview, and accept invitations; rename groups; leave a group; owner removal of members and group deletion; create, edit, and delete shared expenses, entered by hand or from a receipt photo or file through **Add a bill**; tax and tip on every split; Equal, Percentage, and Custom amounts (with an optional meal calculator for 5% GST and individual pretax tips); spending totals and allocated shares; live updates when members or expenses change; sharing a personal expense to groups and importing one's own share (UC-03). | Repayments and net balances, group currency conversion, and settlement-based archival. |
-| **Feature 3 — Let's Go Dutch** | Start a split session from a reviewed itemized receipt, typed or recognized through **Add a bill**; claim and release item units; tax and tip shared in proportion to claimed items; live allocation updates; reconnect recovery; owner finalization into one group expense. | None. |
-
-Personal Account Management and expense groups support CAD, USD, EUR, GBP, CNY, JPY, AUD, HKD, SGD, KRW, MXN, and INR. They also support multiple language, including English, Chinese, French.
+| Feature | Scope |
+| --- | --- |
+|**Authentication and Account Management**| Username/password and Google authentication and sign-in; Viewing and editing user profile; Sign-out; Delete account. |
+| **Feature 1 — Personal Expense Tracking** | Create/Read/Update/Delete (CRUD) transactions; LLM-based recognition and import of receipts and bank statements; Smart duplicate transaction detection ; Currency conversion. |
+| **Feature 2 — Group Expense Tracking** | CRUD expense groups; Invite/accept people to the group; CRUD group expenses (manually or from receipt/statement recognition; Three splitting methods (Equal split, Custom amounts, byPercentage); Live updates when members or expenses change; importing from and exporting to personal expenses to groups. |
+| **Feature 3 — Let's Go Dutch (Live expense settlement)** | Start a split session from a   manually input transaction or recognized receipt with multiple items; Claim and release item units; Live allocation updates; Reconnect recovery; Owner finalization into one group expense. |
 
 ### 2.2. Use Case Diagram
-
-Figure 1 shows every use case in Section 2.4, its actors, and the external systems involved. It means personal bookkeeping, while authentication/account profiles are supporting functionality. Feature 2 is **Expense Group Management** and Feature 3 is **Let's Go Dutch**.
 
 ![Ledger use case diagram](images/requirements-and-design/use-case-diagram.png)
 
 ### 2.3. Actors
 
-| Actor | Responsibility and access |
+| Actor | Description |
 | --- | --- |
-| **User** | A person using Ledger, with or without an account can use the installation-local Personal Account Management feature and choose to register or sign in. |
-| **Authenticated User** | A user with a valid Ledger account, can view and edit account information, use cloud saves and document recognition, create/list their groups, and preview or accept an invitation. |
-| **Group Member** | An Authenticated User included in an active group can view its expenses, create expenses, share a personal expense to the group, import their own share, generate invitations, rename the group, leave the group, and claim or release receipt items in a split session. They can edit or delete a shared expense they created. |
-| **Group Owner** | Group owner can remove members, delete the group, edit or delete any expense in it, and start and finalize split sessions. Leaving as the owner deletes the group.|
-| **Google Authentication** | Provides Google identity evidence verified by User Management. Ledger issues its own session after verification. |
-| **OpenAI Document Recognition** | Extracts transaction suggestions from explicitly submitted images, PDFs and CSV files. For a single receipt, it returns the total and item details used to prefill the group split form. |
-| **Exchange-rate Service (Frankfurter / ECB)** | Supplies historical exchange-rate quotes. Expense Management uses those quotes to calculate reporting-currency amounts on Android. |
+| **User** | A person using Ledger with or without an account. |
+| **Authenticated User** | A User logged in using a Ledger account. |
+| **Group Member** | An Authenticated User who joined an expense group. |
+| **Group Owner** | An Authenticated User who created an expense group. |
+| **Google Authentication** | Provides Google identity evidence verified by User Management. |
+| **OpenAI Document Recognition** | Extracts transaction entries from submitted images, PDFs and CSV files. |
+| **Exchange-rate Service (Frankfurter / ECB)** | Supplies real-time and historial exchange-rate quotes. |
 
 ### 2.4. Use Case Descriptions
 
-#### Authentication and Account Management — Supporting Functionality
+#### Authentication and Account Management
 
 | Use case | Description |
 | --- | --- |
-| **Sign In** | Sign in with a Ledger username and password, or with Google. The app then returns to My Expenses, or continues an invitation that was waiting for sign-in. |
-| **Register an Account** | Create an account with a username (3–30 letters, digits, dots, hyphens or underscores) and a password of 8–128 characters, entered twice. A first-time Google user either sets a username and password for a new account, or links an existing Ledger account by entering its username and password. Each username and Google identity can belong to only one account. |
-| **Edit Account Information** | Change the profile photo (take or choose a picture, then crop it), the display name, the optional email and phone number, and the password. Changing the email or password needs the current password, or a Google confirmation for an account without one, and signs out the user's other devices. |
-| **Sign Out** | Log out from Me. If the device holds personal records, the app first asks whether to save them to a cloud slot or delete them from the device. The local session is cleared and the server session is revoked; if the network is unavailable, the server session simply expires. |
-| **Delete Account** | A signed-in user deletes their Ledger account from the Account page after confirming a warning. The account, its sessions, its cloud saves and the transactions on the device are removed. The user leaves every group, and shared bills stay with the remaining members. A group they own passes to the next member, or is deleted if no one is left. |
+| **Sign In** | Sign in with a Ledger username and password, or with Google. |
+| **Register an Account** | Create an account with a username and a password. A first-time Google user either sets a username and password for a new account, or links an existing Ledger account by entering its username and password. |
+| **Edit Account Information** | Change the profile photo, displayed name, email and phone number, and the password. |
+| **Sign Out** | Log out from current account. |
+| **Delete Account** | A signed-in user deletes their Ledger account from the Account page after confirming a warning. |
 
-#### Feature 1 — Personal Account Management
-
-| Use case | Description |
-| --- | --- |
-| **Import a Receipt (UC-01)** | While signed in, choose **Add a bill**, then take a receipt photo or choose an image or PDF. Images are compressed on the device to 5 MiB; PDFs can be up to 20 MB. After the user taps **Extract with OpenAI**, the backend sends the document to OpenAI Document Recognition, which returns the transaction and, for a single receipt, its items, tax and tip. The user checks and corrects the result before anything is saved: a personal bill is saved to the device after confirmation, and a group bill opens the group expense form with the receipt filled in. |
-| **Import a Bank Statement** | While signed in, choose a CSV or PDF statement and click **Extract with OpenAI**. OpenAI Document Recognition reads the rows, whatever the bank or column layout. Up to 200 rows appear for review; only the selected, valid rows are saved. |
-| **Manually Add an Entry** | Enter an income or expense with amount, currency, date, merchant, category and optional notes. The form points out invalid fields, and the entry is saved on the device. |
-| **Edit Personal Record** | Open a record to change its amount, currency, date, merchant, category or notes, then save. A revision check stops an edit from overwriting a newer version. A record already shared to a group is a separate copy, so later edits do not reach the group. |
-| **Delete Personal Record** | Delete a record from its screen, or select several and delete them together after confirmation. Deleted records are removed from the device. A copy already shared to a group stays in the group. |
-| **Resolve Duplicate Candidates (UC-02)** | Extends **Import a Bank Statement** and **Import a Receipt**. A row that matches an existing record or another row in the same import is marked as a possible duplicate, with the matching amount, date and merchant shown. The user skips the row or chooses to keep it anyway; the import cannot be confirmed until every flagged row is decided. |
-| **Convert Currency** | Choose a reporting currency. Each record is converted with the latest Frankfurter (ECB) rate on or before its date, and keeps its original amount, the rate, the rate date and the source. Saved rates keep working offline. |
-| **Save a Cloud Backup** | A signed-in user saves the whole device ledger to one of three named cloud slots, and can rename, overwrite or delete a save. Each save has a revision, so two devices cannot silently overwrite the same slot. |
-| **Load a Cloud Backup** | Choose a save and confirm to replace the ledger on this device with it. Records not saved to the cloud are lost; the save itself stays in the account. |
-
-#### Feature 2 — Expense Group Management
+#### Feature 1 — Personal Expense Tracking
 
 | Use case | Description |
 | --- | --- |
-| **Create an Expense Group** | A signed-in user enters a group name, an optional description and the group currency. The creator becomes the owner and first member, and gets an invitation link right away. |
-| **Invite a Group Member** | Any Group Member creates an invitation link, valid for 7 days, and shares or copies it. |
-| **Join an Expense Group** | A signed-in user opens an invitation link, or pastes it into **Join group**, sees the group and who sent the invitation, and accepts or rejects it. Accepting again changes nothing. A group holds up to 100 members. |
+| **Import a Receipt (UC-01)** | Select or take a receipt image, send  it to OpenAI Document Recognition, which returns the transaction with its merchant, date, items, amount, currency, and category. |
+| **Import a Bank Statement** | Choose a bank statement and send it to OpenAI Document Recognition, which returns all transactions listed within the statement with merchant, date, items, amount, currency, and category. |
+| **Manually Add an Entry** | Enter a transaction with amount, currency, date, merchant, category and optional notes. |
+| **Edit Personal Record** | Open a record to change its amount, currency, date, merchant, category or notes, then save. |
+| **Delete Personal Record** | Delete one or multiple previously recorded transaction from My Expenses. |
+| **Resolve Duplicate Candidates (UC-02)** | Transactions that match existing transaction records or other transactions in the same import is marked as a possible duplicate. The user can choose to skip the row or choose to keep it anyway. |
+| **Convert Currency** | Choose a reporting currency. Each record is converted with the latest Frankfurter (ECB) rate on or before its date, and keeps its original amount. |
+| **Save a Cloud Backup** | Save transactions recorded in My Expenses to one of three cloud slots. |
+| **Load a Cloud Backup** | Choose a saved cloud record and confirm to replace transactions in current My Expenses section on the device with it. |
+
+#### Feature 2 — Group Expense Tracking
+
+| Use case | Description |
+| --- | --- |
+| **Create an Expense Group** | An Authenticated User creates an expense group. The creator becomes the owner and first member. |
+| **Invite a Group Member** | Any Group Member creates an shareable invitation link. |
+| **Join an Expense Group** | An Authenticated User opens an invitation link or pastes it into **Join group** to join a group. |
 | **Rename an Expense Group** | Any Group Member renames the group in Group settings. |
-| **Record a Group Expense** | A Group Member adds a bill through **Add a bill**, either typed in or filled from a receipt. They enter the description, total in the group currency, optional tax and tip, payer, participants and split method. The backend calculates and stores each share in whole cents. |
-| **Edit a Group Expense** | The bill's creator or the Group Owner edits it. The edit must start from the saved version; an unchanged edit writes nothing. If someone in the split has left the group, only the description can change unless the split is entered again for current members. Bills posted by Let's Go Dutch cannot be edited. |
-| **Choose a Split Method** | Split a bill with Equal split, Custom amounts or Percentage; every method accepts tax and tip. With Custom amounts, members can enter pretax amounts and share the tax and tip in proportion. The **Let's Go Dutch** button hands the bill over for an itemized split. |
-| **Reuse a Personal Bill (UC-03)** | Select personal expenses, choose **Share to groups** and pick groups in the same currency. Each group gets a one-time copy paid by the sharer and split equally among its current members, with the date, category and notes. Each member can then choose **Import my share** to save their allocated share as a personal expense; for the sharer, the original record is updated to that share so the expense is not counted twice. |
-| **Leave an Expense Group** | A Group Member leaves a group and loses access to it immediately. Their shares in saved expenses are kept. If the owner leaves, the group is deleted for everyone. |
-| **Delete a Group Member** | The Group Owner deletes a member from the group. The member loses access immediately, their shares in saved expenses are kept, and invitations they created stop working. |
-| **Delete an Expense Group** | Only the Group Owner deletes a group, after confirmation. It disappears from every member's list, its invitations stop working, and its saved expenses are no longer shown. |
+| **Record a Group Expense** | A Group Member adds a transaction through **Add a bill**, either typed in or filled from a receipt. |
+| **Edit a Group Expense** | The group transaction's creator or the Group Owner edits it. |
+| **Choose a Split Method** | Split a group transaction by Equal split, Custom amounts or Percentage. |
+| **Reuse a Personal Bill (UC-03)** | Select a transaction in My Expenses, choose **Share to groups** and pick groups in the same currency. Each group gets a one-time copy paid by the sharer and split equally among its current members, with the date, category and notes. |
+| **Leave an Expense Group** | A Group Member leaves a group. |
+| **Delete a Group Member** | The Group Owner deletes a member from the group. |
+| **Delete an Expense Group** | The Group Owner deletes a group. |
 
 #### Feature 3 — Let's Go Dutch
 
 | Use case | Description |
 | --- | --- |
-| **Start a Split Session** | From the bill form, the Group Owner chooses **Let's Go Dutch**, checks or enters each item's name, quantity (1–20) and unit price, the tax, the tip and the payer, and confirms that they add up to the total. Receipt recognition fills these in when a receipt was used. Each unit, up to 200, can be claimed separately. |
+| **Start a Split Session** | From the bill form, the Group Owner chooses **Let's Go Dutch**, checks or enters each item's name, quantity and unit price, the tax, the tip and the payer, and confirms that they add up to the total. Receipt recognition fills these in when a receipt was used. |
 | **Claim Receipt Items (UC-04)** | A Group Member claims an available unit. Each unit has at most one owner, and the claim appears on the other members' screens right away. |
 | **Release Receipt Items** | A Group Member releases a unit they claimed so that someone else can claim it. Members can release only their own units, and the change appears on the other members' screens right away. |
 | **View Live Allocations and Totals** | Every member sees how much is assigned and unassigned, how many units are claimed, the subtotal, tax and tip, and each member's running total with their share of tax and tip. The figures update live and are reloaded after a reconnect. |
-| **Finalize a Split Session** | The Group Owner finalizes once every unit is claimed. Tax and tip are added in proportion to each member's items, with leftover cents going to the largest remainders, so the shares equal the total. One group expense is posted; it cannot be edited, and the session closes to claims. |
+| **Finalize a Split Session** | The Group Owner finalizes once every unit is claimed. Tax and tip are added in proportion to each member's items, with leftover cents going to the largest remainders, so the shares equal the total. |
 
 ### 2.5. Formal Use Case Specifications
 
@@ -140,7 +135,7 @@ Figure 1 shows every use case in Section 2.4, its actors, and the external syste
 6. The app shows the selected document and the "Extract with OpenAI" action. The user can remove the document before submission.
 7. The user taps "Extract with OpenAI". Only then does the app send the document through the backend to OpenAI for recognition.
 8. The app shows the extracted transaction for review and correction.
-9. The user taps "Confirm import (1)" to save the reviewed transaction.
+9. The user taps "Confirm import" to save the reviewed transaction.
 10. The system updates local database with the transaction entry, and displays success notification to the user.
 
 **Failure scenarios**
@@ -251,24 +246,21 @@ Figure 1 shows every use case in Section 2.4, its actors, and the external syste
 
 | Requirement | Target and rationale |
 | --- | --- |
-| **NFR-1 — Access Control and Privacy** | Every protected request/subscription must verify identity and ownership/membership. Release traffic must use HTTPS and live traffic WSS. Recognition requires explicit submission.<br><br>**Why:** Ledger holds users' spending and what group members owe each other, and receipts and bank statements can show card digits, names and addresses. Without these checks, a signed-in user could read or change the expenses of a group they do not belong to, and unencrypted traffic would expose session tokens and amounts on public Wi-Fi. Explicit submission means a document reaches OpenAI only when the user chooses to send it. |
-| **NFR-2 — Real-Time Responsiveness** | In a split session at the backend's limits (100 group members, 200 item units), at least 95% of accepted claims and releases should appear on the other members' screens within 1 second. A member whose connection drops should see the current server state within 5 seconds after the network returns.<br><br>**Why these numbers:** 100 members and 200 units are the largest group and session the backend accepts, so the target covers every case the app allows. 1 second is the longest delay that keeps the user's flow of thought uninterrupted, even though the delay is noticed (Nielsen, *Usability Engineering*, 1993). Members claim items at the same table, so a slower update invites two people to tap the same item. 95% rather than every update, because mobile networks occasionally delay a message; a late update never produces a wrong result, since the backend accepts only one owner per unit and the recovery path repairs the screen. A dropped connection is shown on screen and pauses claims, so recovery must finish well inside the 10 seconds a user keeps attention on a waiting task (same source); 5 seconds leaves half of that as margin. The app meets it with a 3-second snapshot poll plus up to 2 seconds for that request over a mobile connection (Section 3.8). |
-| **NFR-3 — Offline Availability** | With no network connection, the user can add, edit, delete and view personal records, as long as each record is in the base currency or its exchange rate is already cached. Each change is saved on the device as soon as the user confirms it.<br><br>**Why:** Users record a purchase right after paying, often in a store, on transit or abroad without roaming, where the signal is weak or missing. If saving needed the server, they would have to remember the expense and enter it later, and forgotten entries make the ledger wrong. |
+| **NFR-1 — Access Control and Privacy** | Every protected request/subscription must verify identity and ownership/membership. Release traffic must use HTTPS and live traffic WSS. Recognition requires explicit submission.<br><br>**Why:** Ledger holds users' spending and what group members owe each other, and receipts and bank statements can show card digits, names and addresses. Without these checks, a signed-in user could read or change the expenses of a group they do not belong to, and unencrypted traffic would expose session tokens and amounts on public Wi-Fi. |
+| **NFR-2 — Real-Time Responsiveness** | In a split session at the backend's limits (100 group members, 200 item units), at least 95% of accepted claims and releases should appear on the other members' screens within 1 second. A member whose connection drops should see the current server state within 5 seconds after the network returns.<br><br>**Why:** 100 members and 200 units are the largest group and session the backend accepts, so the target covers every case the app allows. 1 second is the longest delay that keeps the user's flow of thought uninterrupted, even though the delay is noticed (Nielsen, *Usability Engineering*, 1993). Members claim items at the same table, so a slower update invites two people to tap the same item. 95% rather than every update, because mobile networks occasionally delay a message. A dropped connection is shown on screen and pauses claims, so recovery must finish well inside the 10 seconds a user keeps attention on a waiting task (same source); 5 seconds leaves half of that as margin. The app meets it with a 3-second snapshot poll plus up to 2 seconds for that request over a mobile connection (Section 3.8). |
+| **NFR-3 — Offline Availability** | With no network connection, the user can manually conduct CRUD operations on personal transactions, as long as each record is in the base currency or its exchange rate is already cached. Each change is saved on the device as soon as the user confirms it.<br><br>**Why:** Users record a purchase right after paying, often in a store, on transit or abroad without roaming, where the signal is weak or missing. If saving needed the server, they would have to remember the expense and enter it later, and forgotten entries make the ledger wrong. |
 
 ## 3. Design Specification
 
-### 3.1. Domain Components and Responsibility Boundaries
-
-Ledger’s backend is deployed as a single Express/TypeScript application organized into four logical components: User Management, Group and Invitation Management, Group Bill Splitting, and Bill Import. The diagrams use these component names and refer to the personal accounting domain as Expense Management, which runs on the Android front end.
+### 3.1. Main Backend Components
 
 #### User Management
 
-- Handles account registration, password and Google sign-in, identity linking, profile updates, Ledger sessions, and up to three named cloud saves per account. Keeping authentication and session management here lets other components reuse the same identity checks, while account-level cloud saves stay separate from the working ledger on Android.
+- Handles account registration, password and Google sign-in, identity linking, profile updates, logged in account sessions, and up to three named cloud saves per account. Keeping authentication and session management here lets other components reuse the same identity checks.
 
 #### Group and Invitation Management
 
 - Create active groups; manage names, membership, invitation generation/preview/acceptance, member departure, removal, and deletion. This method ensures that joining, leaving, and removing members follow consistent rules.
-
 
 #### Group Bill Splitting
 
@@ -278,27 +270,29 @@ Ledger’s backend is deployed as a single Express/TypeScript application organi
 
 - Bill Import validates uploaded files, uses OpenAI to suggest transactions from receipts and CSV/PDF statements for user review, and retrieves and validates historical exchange rates from Frankfurter (ECB data). Keeping file parsing and external API calls here lets Expense Management focus on reviewing and saving transactions.
 
-### 3.2. Databases and State Ownership
+### 3.2. Databases
 
-#### MongoDB — Backend Account and Group State
-It stores the working personal ledger on the device. Local storage lets users record and review expenses offline without signing in.
+#### MongoDB - Backend database
 
-#### SQLite — Android Expense Management
-Android SQLite stores the working personal ledger on the device so users can record and review expenses offline. Restoring a cloud save replaces the local ledger in a single transaction after validation, without merging it with existing records.
+The backend uses MongoDB to store user accounts and sign-in sessions, group memberships and invitations, shared expenses, and live split sessions. When a signed-in user saves their personal ledger to the cloud, MongoDB stores a snapshot in one of the account’s three save slots.
 
-### 3.3. External Modules
+#### SQLite — App-side database
 
-| Module | Current interface and purpose | Boundary |
-| --- | --- | --- |
-| **Google Authentication** | `verifyGoogleToken(idToken, audience)` uses `google-auth-library` to verify Google tokens and obtain verified identity evidence. | Used by User Management; Ledger issues its own session rather than using the Google token as a group API session. |
-| **OpenAI Document Recognition** | `OpenAiDocumentExtractor.extract(file, defaultCurrency): Promise<Extraction>` calls the Responses API with structured transaction output. | Used by Bill Import after explicit submission by a signed-in user. Requires backend-only configuration. A single receipt can include a total, items, tax and tip for review. |
-| **Exchange-rate Service (Frankfurter / ECB)** | `FrankfurterFxProvider.quote(from, to, date): Promise<ExchangeQuote>` requests historical rates from Frankfurter. | Implemented. Returns `{rate, date, source}`; Expense Management performs amount conversion. A prior effective date is accepted only within the configured seven-day tolerance. |
+SQLite stores the working personal ledger on the device so users can record and review expenses offline. Restoring a cloud save replaces the local ledger in a single transaction after validation, without merging it with existing records.
+
+#### External Modules
+
+| Module | Interface and purpose |
+| --- | --- |
+| **Google Authentication** | `verifyGoogleToken(idToken, audience)` uses `google-auth-library` to verify Google tokens and obtain verified identity evidence. |
+| **OpenAI Document Recognition** | `OpenAiDocumentExtractor.extract(file, defaultCurrency): Promise<Extraction>` calls the Responses API with structured transaction output. |
+| **Exchange-rate Service (Frankfurter / ECB)** | `FrankfurterFxProvider.quote(from, to, date): Promise<ExchangeQuote>` requests currency rates. |
 
 ### 3.4. Main Interfaces
 
 #### Conventions
 
-All `/api/groups/*`, `/api/split-sessions/*`, `/api/operations/*` and `/api/ledger-saves/*` routes, profile retrieval and update, logout, and `POST /api/ledger/imports/preview` require `Authorization: Bearer <token>`. The other `/api/ledger/*` routes are guest routes. API errors return `{error}`; Expense Management errors are local exceptions.
+All `/api/groups/*`, `/api/split-sessions/*`, `/api/operations/*` and `/api/ledger-saves/*` routes, profile retrieval and update, logout, and `POST /api/ledger/imports/preview` require `Authorization: Bearer <token>`. The other `/api/ledger/*` routes are guest routes. API errors return `{error}`.
 
 `Session` is `{token, expiresAt, user}`. `ExchangeQuote` is `{rate, date, source}`, with the rate as decimal text. `Extraction` is `{candidates: [{rowId, input, warnings}], warnings}`, where `input` has `kind`, `amount`, `currency`, `date`, `merchant`, `category` and `notes`.
 
@@ -319,8 +313,6 @@ All `/api/groups/*`, `/api/split-sessions/*`, `/api/operations/*` and `/api/ledg
 | `PUT /api/ledger-saves/{slot}` | `name, deviceName, baseCurrency, records, replaces` | 200 `{save}`. `replaces` is the revision being overwritten, or `null` for an empty slot; a mismatch returns 409. |
 | `PATCH /api/ledger-saves/{slot}` | `name, revision` | 200 `{save}`; renames without re-uploading. |
 | `DELETE /api/ledger-saves/{slot}?revision=` | Slot and revision | 204; device records are unaffected. |
-
-Invalid credentials or sessions return 401, invalid registration fields 400, and conflicting identities 409.
 
 #### Group and Invitation Management — HTTP Interfaces
 
@@ -355,7 +347,7 @@ Invalid credentials or sessions return 401, invalid registration fields 400, and
 | `GET /api/groups/{groupId}/snapshot` | Group ID | 200 `{groupId, expenses, splitSessions}`; completes any interrupted finalization first. |
 | `GET /api/operations/{operationKey}` | Operation key | 200 `{operation}`, with `expense` when available; 404 for another member's operation. |
 
-Amounts travel as decimal text. `splitMode` is `equal`, `percentage`, `adjusted` (Equal + adjustments) or `custom`; each share is `{userId, amount?, percentage?, adjustment?}`, and a Custom meal adds `customCalculation {tipRate, members[{userId, subtotal, extraTaxRate}]}`, which the backend recalculates. Stored allocations are `{userId, amountCents}`. Payer and participants must be members; participants are unique and number 1–100. The currency comes from the group. `memberShares` is allocated spending, not debt.
+`splitMode` is `equal`, `percentage`, `adjusted` (Equal + adjustments) or `custom`; each share is `{userId, amount?, percentage?, adjustment?}`, and a Custom meal adds `customCalculation {tipRate, members[{userId, subtotal, extraTaxRate}]}`, which the backend recalculates. Stored allocations are `{userId, amountCents}`. `memberShares` is allocated spending, not debt.
 
 #### Bill Import — HTTP Interfaces
 
@@ -366,11 +358,7 @@ Amounts travel as decimal text. `splitMode` is `equal`, `percentage`, `adjusted`
 | `POST /api/ledger/imports/preview` | `fileName, mimeType, dataBase64, defaultCurrency`; session | 200 `Extraction` from OpenAI, with `receipt {subtotal, tax, tip, items[{name, quantity, unitPrice}]}` for a single receipt; no database write. 401 without a valid session. |
 | `POST /api/ledger/imports/statement-preview` | Any | 410 `{error}`; retired. Statements now use `/imports/preview`. |
 
-Images are limited to 5 MiB, and PDFs and CSV files to 20 MiB. Files must have a JPEG, PNG, WebP or PDF signature, or be UTF-8 CSV text. The preview route allows two concurrent extractions.
-
 #### Internal Component Interfaces
-
-The calls one backend component makes to another. Expense Management on Android reaches the backend only through the HTTP interfaces above.
 
 | Caller → Provider | Interface | Purpose |
 | --- | --- | --- |
@@ -405,29 +393,23 @@ Connections pass the Ledger session in `auth.token` or the Authorization header;
 
 | Framework/library | Purpose and reason |
 | --- | --- |
-| Kotlin, Jetpack Compose, Material 3 | Kotlin and Compose build the native Android screens, and Material 3 provides shared controls and styling. Compared with XML layouts and manual view updates, Compose lets the receipt review and live split screens render directly from Kotlin state. Material 3 gives those screens consistent components without a custom widget library. |
-| Kotlin coroutines | Coroutines move repository and HTTP work to `Dispatchers.IO` so the UI stays responsive. Compared with callbacks or manually managed threads, suspend functions keep sequential steps, such as importing a receipt and loading its preview, readable at the call site. |
-| Android SQLite / `SQLiteOpenHelper` | SQLite stores local entries, cached quotes, preferences, and request replay records. Compared with a preferences store, SQLite supports querying individual entries and committing entries and their request result together. `SQLiteOpenHelper` gives Ledger direct control over its existing SQL and transaction boundaries without adding Room. |
-| `HttpURLConnection` and `org.json` | These built-in APIs send REST requests and parse JSON responses. Compared with adding Retrofit and a serializer, they suit Ledger’s approach of sharing HTTP transport logic and mapping payloads explicitly in each feature’s API client. |
-| Credential Manager 1.3.0 and googleid 1.1.1 | Credential Manager presents Google account selection, and googleid gives the app the Google ID token to send to the backend. Compared with implementing a browser-based Google OAuth flow directly, this fits Ledger’s native Android sign-in and its existing server-side ID-token verification. |
-| Node.js 22 and TypeScript ~5.9 | Node.js runs Ledger’s REST and live-update services in one process. Compared with plain JavaScript, TypeScript catches mismatches in internal expense, split-session, and API types at build time, while the app validates untrusted request data at runtime. |
-| Express 5.2.1 | Express handles routing, middleware, bounded JSON parsing, and errors. Compared with Node’s raw HTTP module, it lets Ledger apply shared session and request-handling middleware across feature routes without implementing routing and middleware dispatch itself. |
-| escape-html ^1.0.3 | escape-html escapes the group name, inviter name and invitation token in the public invitation page (`GET /invite/{token}`), the only HTML the backend renders. Compared with a template engine, one small escaping function is enough for a single page, and compared with hand-written escaping it covers every HTML special character. |
-| Mongoose ^9.11.2 | Mongoose defines MongoDB schemas and indexes for groups, expenses, and split sessions and supports conditional updates and aggregation. Compared with using the MongoDB driver directly, it keeps document definitions and validation close to the models while still allowing database-level updates for operations such as exclusive item claims. Its `sanitizeFilter` option, together with explicit validation of every identifier, keeps client input from becoming MongoDB query operators. This replaced the separate mongo-sanitize package, which only stripped operators and could not check that an identifier was well formed. |
-| google-auth-library 11.1.0 | The backend verifies Google ID-token signatures, audience, issuer, and expiry with this library. Compared with implementing Google token verification from scratch, the library handles Google’s signing keys and token checks while Ledger remains responsible for issuing its own sessions. |
-| Node crypto | Node crypto supplies scrypt password hashing with salts, secure random session and invitation tokens, and SHA-256 token hashes. Its built-in primitives cover these needs without adding separate hashing and token-generation packages. |
-| Socket.IO 4.8.3 and Android client 2.1.2 | Socket.IO delivers authenticated live split updates over `/dutch`, with WSS in release. Compared with periodic polling alone, it can push accepted changes to connected members as they happen. Compared with raw WebSocket, it supplies namespaces, events, and client reconnection. Ledger handles recovery of missed state with snapshots. |
-| dotenv | dotenv loads backend settings from a local `.env` file into environment variables. Compared with hard-coding values or maintaining a separate development configuration format, it lets local development and deployment use the same setting names, with secrets supplied outside application code. |
+| Kotlin, Jetpack Compose, Material 3 | Kotlin and Compose build the native Android screens, and Material 3 provides shared controls and styling. |
+| Kotlin coroutines | Coroutines move repository and HTTP work to `Dispatchers.IO` so the UI stays responsive. These suspend functions keep sequential steps, such as importing a receipt and loading its preview, readable at the call site. |
+| Android SQLite | SQLite stores local entries, cached quotes, preferences, and request replay records. SQLite supports querying individual entries and committing entries and their request result together. |
+| Credential Manager and googleid | Credential Manager presents Google account selection, and googleid gives the app the Google ID token to send to the backend. This fits Ledger’s native Android sign-in and its existing server-side ID-token verification. |
+| Node.js | Node.js runs Ledger’s REST and live-update services in one process. |
+| Express | Express handles routing, middleware, bounded JSON parsing, and errors. Compared with Node’s raw HTTP module, it lets Ledger apply shared session and request-handling middleware across feature routes without implementing routing and middleware dispatch itself. |
+| escape-html | escape-html escapes the group name, inviter name and invitation token in the public invitation page (`GET /invite/{token}`), the only HTML the backend renders. Compared with a template engine, one small escaping function is enough for a single page, and compared with hand-written escaping it covers every HTML special character. |
+| Mongoose | Mongoose defines MongoDB schemas and indexes for groups, expenses, and split sessions and supports conditional updates and aggregation. It provides document definitions and validation close to the models while still allowing database-level updates for operations such as exclusive item claims. Its `sanitizeFilter` option also keeps client input from becoming MongoDB query operators. |
+| google-auth-library 11.1.0 | Verifies Google ID-token signatures, audience, issuer, and expiry with this library. |
+| Socket.IO | Socket.IO delivers authenticated live split updates over `/dutch`. It can push accepted changes to connected members as they happen and supplies namespaces, events, and client reconnection, which is handy comparing to periodic polling alone and raw WebSocket. |
+| dotenv | Loads backend settings from a local `.env` file into environment variables. Avoids hard-coding secrets or maintaining a separate development configuration format. |
 | Jest, Supertest, mongodb-memory-server | Jest runs domain and interface tests, Supertest sends requests through the Express routes, and mongodb-memory-server provides isolated MongoDB instances. Compared with mock-only tests, this setup exercises MongoDB-specific behavior such as unique indexes and conditional updates without relying on a shared database. |
-| JUnit, Compose UI testing, Espresso | JUnit runs Android domain and persistence tests. Compose UI testing makes assertions against the same semantics users interact with, and Espresso supports device interactions such as Back navigation. Compared with coordinate-based UI scripts, these tests can target UI meaning and observable behavior even when the layout changes. |
+| JUnit, Compose UI testing, Espresso | Runs Android domain and persistence tests. |
 
 ### 3.6. Dependency Diagram
 
-In Figure 2, an arrow from A to B means A calls an interface defined in B; the labels name those interfaces (Section 3.4).
-
 ![Ledger dependency diagram](images/requirements-and-design/dependency-diagram.png)
-
-**Figure 2 — Dependency diagram.**
 
 ### 3.7. Sequence Diagrams
 
