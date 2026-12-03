@@ -103,7 +103,9 @@ describe('Unmocked: PATCH /api/users/me', () => {
   });
 });
 
-describe('DELETE /api/users/me', () => {
+describe('Unmocked: DELETE /api/users/me', () => {
+  // Input: an anonymous request, then a signed-in caller supplying another account's ID.
+  // Expected: 401, then 204 with an empty body. Only the caller's account and private data are removed.
   test('requires a session and removes only the caller and their private data', async () => {
     const first = await registerAccount(db.app, account);
     const second = await request(db.app).post('/api/auth/login').send(account);
@@ -118,7 +120,7 @@ describe('DELETE /api/users/me', () => {
     const save = { slot: 1, savedAt: new Date(), baseCurrency: 'CAD' as const, revision: 1, recordCount: 0, deviceName: 'phone', records: [] };
     await LedgerSaveModel.create([{ ...save, userId: id }, { ...save, userId: other._id }]);
     expect((await request(db.app).delete('/api/users/me')).status).toBe(401);
-    expect((await request(db.app).delete('/api/users/me').set('Authorization', `Bearer ${first.body.token}`).send({ userId: other.id })).status).toBe(204);
+    await request(db.app).delete('/api/users/me').set('Authorization', `Bearer ${first.body.token}`).send({ userId: other.id }).expect(204, '');
     expect(await UserModel.exists({ _id: id })).toBeNull();
     expect(await SessionModel.countDocuments({ userId: id })).toBe(0);
     expect((await request(db.app).get('/api/users/me').set('Authorization', `Bearer ${second.body.token}`)).status).toBe(401);

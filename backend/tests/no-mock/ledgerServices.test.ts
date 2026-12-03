@@ -1,6 +1,7 @@
+import express from 'express';
 import request from 'supertest';
 import { createApp } from '../../src/app';
-import { MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES } from '../../src/ledger/router';
+import { createLedgerRouter, MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES } from '../../src/ledger/router';
 import { useIsolatedMongo } from '../helpers/isolatedMongo';
 import { SessionModel, UserModel } from '../../src/userStore';
 import { registerAccount } from '../helpers/registration';
@@ -44,8 +45,11 @@ describe('Unmocked: GET /api/ledger/exchange', () => {
   // Expected status code: 200
   // Expected behavior: same-currency conversion is answered without a network request
   // Expected output: { rate: "1", date: "2025-01-05", source: "Original currency" }
-  test('Returns an identity rate for the same currency', async () => {
-    const rate = await request(createApp()).get('/api/ledger/exchange?from=CAD&to=CAD&date=2025-01-05');
+  test.each([
+    { entry: 'application', build: () => createApp() },
+    { entry: 'standalone router with default providers', build: () => express().use('/api/ledger', createLedgerRouter()) },
+  ])('Returns an identity rate through the $entry', async ({ build }) => {
+    const rate = await request(build()).get('/api/ledger/exchange?from=CAD&to=CAD&date=2025-01-05');
     expect(rate.status).toBe(200);
     expect(rate.body).toEqual({ rate: '1', date: '2025-01-05', source: 'Original currency' });
   });
@@ -107,7 +111,12 @@ describe('Unmocked: POST /api/ledger/imports/preview', () => {
   });
 });
 
-test('An older client must update before sending a local-only upload to AI', async () => {
-  const response = await request(createApp()).post('/api/ledger/imports/statement-preview').send({});
-  expect(response.status).toBe(410);
+describe('Unmocked: POST /api/ledger/imports/statement-preview', () => {
+  // Input: an older client requests a statement preview through the retired route.
+  // Expected: 410 with instructions to update the app and choose the explicit recognition action.
+  test('returns the upgrade instructions', async () => {
+    const response = await request(createApp()).post('/api/ledger/imports/statement-preview').send({});
+    expect(response.status).toBe(410);
+    expect(response.body).toEqual({ error: 'Update the app and choose Extract with OpenAI to preview a statement.' });
+  });
 });

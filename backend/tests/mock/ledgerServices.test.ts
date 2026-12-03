@@ -1,5 +1,8 @@
 import express from 'express';
 import request from 'supertest';
+import { createApp } from '../../src/app';
+import { memoryStores } from '../helpers/memoryStores';
+import { registerAccount } from '../helpers/registration';
 import { createLedgerRouter } from '../../src/ledger/router';
 import { FrankfurterFxProvider, OpenAiDocumentExtractor, LedgerServiceError, RECOGNITION_TIMEOUT_MS, type DocumentExtractor, type FxProvider } from '../../src/ledger/providers';
 // Mocked components: the OpenAI and Frankfurter HTTP `fetch`, the document extractors and the FX provider.
@@ -36,6 +39,19 @@ const sentBody = (http: jest.Mock) => JSON.parse(String(http.mock.calls[0]?.[1]?
   model: string; instructions: string; store: boolean; text: { format: { strict: boolean } };
   input: [{ content: [unknown, { type: string; file_data?: string }] }];
 };
+
+describe('Mocked: POST /api/ledger/imports/statement-preview', () => {
+  // Input: a PDF submitted to the retired route with a spy replacing the document extractor.
+  // Expected: 410 with upgrade instructions and zero calls to the extractor.
+  test('does not send a legacy upload for recognition', async () => {
+    const extract = jest.fn();
+    const app = createApp({ documentExtractor: { extract } });
+    const response = await request(app).post('/api/ledger/imports/statement-preview').send(document);
+    expect(response.status).toBe(410);
+    expect(response.body).toEqual({ error: 'Update the app and choose Extract with OpenAI to preview a statement.' });
+    expect(extract).not.toHaveBeenCalled();
+  });
+});
 
 // Interface GET /api/ledger/meta
 describe('Mocked: GET /api/ledger/meta', () => {
@@ -160,6 +176,23 @@ describe('Mocked: GET /api/ledger/exchange', () => {
 
 // Interface POST /api/ledger/imports/preview
 describe('Mocked: POST /api/ledger/imports/preview', () => {
+  // Input: a signed-in user submits a PDF with CAD as the default currency.
+  // Expected status code: 200. Expected behavior: the app forwards the decoded upload to its configured extractor.
+  // Expected output: the extractor's candidate and warnings in the preview response.
+  test('returns the preview from the extractor supplied to the application', async () => {
+    const extract = jest.fn().mockResolvedValue(extraction);
+    const app = createApp({ ...memoryStores(), documentExtractor: { extract } });
+    const account = await registerAccount(app, { username: 'preview_user', password: 'synthetic test passphrase' });
+    expect(account.status).toBe(201);
+    const response = await preview(app).auth(account.body.token, { type: 'bearer' });
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(extraction);
+    expect(extract).toHaveBeenCalledTimes(1);
+    expect(extract).toHaveBeenCalledWith({
+      fileName: document.fileName, mimeType: document.mimeType, bytes: Buffer.from(document.dataBase64, 'base64'),
+    }, 'CAD');
+  });
+
   test('applies the documented default recognition deadline to a preview', async () => {
     const timeout = jest.spyOn(AbortSignal, 'timeout');
     try {

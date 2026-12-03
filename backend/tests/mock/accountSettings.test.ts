@@ -4,6 +4,22 @@ import request from 'supertest';
 import { createApp } from '../../src/app';
 import { mongoUserStore, UserModel } from '../../src/userStore';
 
+describe('Mocked: DELETE /api/users/me', () => {
+  // Input: a signed-in caller supplies a different user ID; the user store rejects deletion.
+  // Expected: 500 with a generic error. Only the caller's ID reaches the store and the session remains usable.
+  test('reports deletion failure for the authenticated account', async () => {
+    const { app, auth, stores } = await setup();
+    const caller = required(stores.userList[0]);
+    const remove = jest.spyOn(stores.users, 'deleteAccount').mockRejectedValueOnce(new Error('write failed'));
+    const response = await request(app).delete('/api/users/me').set('Authorization', auth).send({ userId: 'other' });
+    expect(response.status).toBe(500);
+    expect(response.body).toEqual({ error: 'Something went wrong. Please try again.' });
+    expect(remove.mock.calls).toEqual([[caller.id]]);
+    const profile = await request(app).get('/api/users/me').set('Authorization', auth).expect(200);
+    expect(profile.body.user.id).toBe(caller.id);
+  });
+});
+
 // Mocked components: the user and session stores, including injected write failures.
 describe('Mocked: PATCH /api/users/me profile', () => {
   // Input: a valid profile update with an invalid stored ID or a failed MongoDB conditional write.
