@@ -70,6 +70,7 @@
 | 2026-12-02 | 4.7 | NFR 1's measured time now comes from the run at the M3 code freeze: 95% of feed requests return within about 80 ms. |
 | 2026-12-02 | 4.1 | OpenRouteService moved its API to `api.heigit.org`; the OpenRouteService interface now gives the full matrix URL. |
 | 2026-12-02 | 4.7 | NFR 1's measured time now comes from the run at the final M3 commit `fdef998`: 95% of feed requests return within about 95 ms. |
+| 2026-12-02 | 3.2, 3.3 | Added Google Maps as an external actor, which the maps added on 2026-11-27 call: the use case diagram connects it to View a post and View deals, the two use cases that show the maps. |
 
 ---
 
@@ -98,13 +99,14 @@ Authentication is a baseline requirement of the app rather than a feature: users
 
 ### **3.2. Use Case Diagram**
 
-![Use case diagram](images/UseCaseCP3.drawio.png)
+![Use case diagram](images/M3-UseCaseFinal.drawio.png)
 
 ### **3.3. Actors Description**
 
 1. **User**: A person signed in with Google. Every account can buy and sell: it posts requests (as a buyer) and listings (as a seller), gets recommendations for them, messages other users, makes deals and rates them. Buying and selling use the same use cases, so there is one actor.
 2. **Google Sign-In** (external): Verifies the user's identity at sign-in.
 3. **OpenRouteService** (external): Computes travel times between the user's post and recommended posts.
+4. **Google Maps** (external): Draws the maps of where posts are: an approximate area on another user's post, and a pin with the address on a deal.
 
 ### **3.4. Use Case Description**
 
