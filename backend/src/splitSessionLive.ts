@@ -7,6 +7,14 @@ import { splitSessionEvents, type SplitSessionUpdate } from './splitSessions';
 import type { LiveSessionStore, UserStore } from './userStore';
 import { groupMembershipEvents, type GroupMembershipChange, type GroupChange } from './groupMembershipEvents';
 
+// The handshake sets both identity fields before a socket can subscribe.
+interface SubscribedSocket {
+  readonly id: string;
+  readonly data: { userId: string; tokenHash: string };
+  leave(room: string): void;
+  disconnect(close: boolean): void;
+}
+
 /** Authenticated Socket.IO delivery for committed split-session changes. */
 export function attachSplitSessionLive(io: Server, users: UserStore, sessions: LiveSessionStore) {
   const namespace = io.of('/dutch');
@@ -77,7 +85,7 @@ export function attachSplitSessionLive(io: Server, users: UserStore, sessions: L
     if (!group || Boolean(group.deletedAt) !== deleted) return;
     const allowed = new Set(group.memberIds.map(id => id.toString()));
     const rooms = revokedUserId ? [groupId, `user:${revokedUserId}`] : [groupId];
-    const roomSockets = await namespace.in(rooms).fetchSockets();
+    const roomSockets: SubscribedSocket[] = await namespace.in(rooms).fetchSockets();
     if (roomSockets.length === 0) return;
     const verified = await sessions.findForBroadcast(roomSockets.map(socket => String(socket.data.tokenHash)));
     if (isClosed()) return;
