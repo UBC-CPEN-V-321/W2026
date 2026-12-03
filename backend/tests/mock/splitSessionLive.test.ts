@@ -2,10 +2,9 @@ import { required } from '../helpers/required';
 import { GroupModel } from '../../src/groupStore';
 import type { GroupChange, GroupMembershipChange } from '../../src/groupMembershipEvents';
 import type { SplitSessionUpdate } from '../../src/splitSessions';
-import { hashToken } from '../../src/session';
 import { mongoSessionStore } from '../../src/userStore';
 import { databaseFailure, failNextFindOne } from '../helpers/groupApiFixture';
-import { api, claim, clientFor, collect, connect, createSplit, harness, nextEvent, subscribe, useLiveHarness, type TestAccount } from '../helpers/liveHarness';
+import { api, claim, clientFor, collect, connect, createSplit, harness, nextEvent, subscribe, useLiveHarness } from '../helpers/liveHarness';
 
 // Mocked components: the MongoDB session store and group model lookups used by the live namespace reject.
 // The HTTP app, Socket.IO transport and the rest of MongoDB are real.
@@ -25,15 +24,6 @@ function failPublisherGroupLookup() {
     return query;
   }) as typeof GroupModel.findOne);
 }
-// Fails session checks for one account only, so other callers still authenticate.
-function failSessionChecksFor(account: TestAccount) {
-  const realFind = mongoSessionStore.find.bind(mongoSessionStore);
-  const blocked = hashToken(account.token);
-  jest.spyOn(mongoSessionStore, 'find').mockImplementation(async tokenHash => {
-    if (tokenHash === blocked) throw databaseFailure();
-    return realFind(tokenHash);
-  });
-}
 const publishSettled = () => new Promise(resolve => setTimeout(resolve, 150));
 
 // Interface Socket.IO /dutch connection
@@ -50,15 +40,6 @@ describe('Mocked: Socket.IO /dutch connection', () => {
     expect(namespace.sockets.size).toBe(0);
   });
 
-  test('disconnects when leaving a subscribed group fails', async () => {
-    const client = await connect(harness.member.token);
-    expect((await subscribe(client)).ok).toBe(true);
-    const socket = required(harness.socketServer.of('/dutch').sockets.get(required(client.id)));
-    jest.spyOn(socket, 'leave').mockRejectedValueOnce(new Error('room leave failed'));
-    const disconnected = nextEvent<string>(client, 'disconnect');
-    client.emit('unsubscribe', { groupId: harness.groupId });
-    expect(await disconnected).toBe('io server disconnect');
-  });
   // Input: shutdown while verifying a valid token or after the handshake middleware accepts it.
   // Expected status code: none (Socket.IO).
   // Expected behavior: prevent a new connection from remaining in the closed namespace.
@@ -96,6 +77,24 @@ describe('Mocked: Socket.IO /dutch connection', () => {
     client.connect();
     expect((await rejected).message).toBe('Authentication unavailable.');
     expect(harness.socketServer.of('/dutch').sockets.size).toBe(0);
+  });
+});
+
+// Interface Socket.IO /dutch unsubscribe
+describe('Mocked: Socket.IO /dutch unsubscribe', () => {
+  // Input: a subscribed member sends their group ID. Mock: socket.leave rejects once.
+  // Expected status code: none (Socket.IO event).
+  // Expected behavior: disconnect the client when leaving the group room fails.
+  // Expected output: the client receives "disconnect" with reason "io server disconnect".
+  test('disconnects when leaving a subscribed group fails', async () => {
+    const client = await connect(harness.member.token);
+    expect((await subscribe(client)).ok).toBe(true);
+    const socket = required(harness.socketServer.of('/dutch').sockets.get(required(client.id)));
+    const leave = jest.spyOn(socket, 'leave').mockRejectedValueOnce(new Error('room leave failed'));
+    const disconnected = nextEvent<string>(client, 'disconnect');
+    client.emit('unsubscribe', { groupId: harness.groupId });
+    expect(await disconnected).toBe('io server disconnect');
+    expect(leave).toHaveBeenCalledWith(harness.groupId);
   });
 });
 
@@ -180,22 +179,24 @@ describe('Mocked: Socket.IO /dutch onGroupChanged', () => {
       expect((await subscribe(client)).ok).toBe(true);
       const namespace = harness.socketServer.of('/dutch');
       const socket = required(namespace.sockets.get(required(client.id)));
-      const emit = jest.spyOn(socket, 'emit');
+      const broadcast = jest.spyOn(namespace.adapter, 'broadcast');
       const { deliverGroupChange } = harness.live;
       if (state === 'missing group') await GroupModel.deleteOne({ _id: harness.groupId });
       if (state === 'deleted group') await GroupModel.updateOne({ _id: harness.groupId }, { deletedAt: new Date() });
       if (state === 'former member') await GroupModel.updateOne({ _id: harness.groupId }, { $pull: { memberIds: harness.member.id } });
       if (state === 'already closed') harness.live.close();
       if (state === 'closing during delivery') {
-        const find = mongoSessionStore.find.bind(mongoSessionStore);
-        jest.spyOn(mongoSessionStore, 'find').mockImplementationOnce(async key => {
-          const session = await find(key);
+        const find = mongoSessionStore.findForBroadcast.bind(mongoSessionStore);
+        jest.spyOn(mongoSessionStore, 'findForBroadcast').mockImplementationOnce(async hashes => {
+          const sessions = await find(hashes);
           harness.live.close();
-          return session;
+          return sessions;
         });
       }
       await deliverGroupChange({ groupId: harness.groupId, type: 'renamed' });
-      expect(emit).not.toHaveBeenCalledWith('onGroupChanged', expect.anything());
+      expect(broadcast).not.toHaveBeenCalledWith(expect.objectContaining({
+        data: ['onGroupChanged', expect.anything()],
+      }), expect.anything());
       if (state === 'former member') expect(socket.rooms.has(harness.groupId)).toBe(false);
     });
 
@@ -207,7 +208,7 @@ describe('Mocked: Socket.IO /dutch onGroupChanged', () => {
     const client = await connect(harness.member.token);
     expect((await subscribe(client)).ok).toBe(true);
     const received = collect<GroupChange>(client, 'onGroupChanged');
-    failSessionChecksFor(harness.member);
+    jest.spyOn(mongoSessionStore, 'findForBroadcast').mockRejectedValueOnce(databaseFailure());
     expect((await api('put', `/api/groups/${harness.groupId}/name`, harness.owner).send({ name: 'Renamed' })).status).toBe(200);
     await publishSettled();
     jest.restoreAllMocks();

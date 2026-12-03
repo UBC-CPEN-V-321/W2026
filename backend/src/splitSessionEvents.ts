@@ -30,7 +30,7 @@ export function publishSplitSessionUpdate(session: SplitSessionRecord, type: Spl
   }
 }
 
-export function splitSessionJson(session: SplitSessionRecord) {
+export function splitSessionJson(session: Omit<SplitSessionRecord, 'operations' | 'events'>) {
   return {
     id: session._id.toString(), groupId: session.groupId.toString(), description: session.description,
     amountCents: session.amountCents, taxCents: session.taxCents ?? 0, tipCents: session.tipCents ?? 0,

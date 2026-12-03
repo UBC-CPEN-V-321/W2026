@@ -69,6 +69,9 @@ output/
 !/documentation/res/testing/android-historical-summary.txt
 !/documentation/res/testing/android-e2e-2026-11-19.txt
 !/documentation/res/testing/backend-nfr-2026-11-27.txt
+!/documentation/res/testing/backend-nfr-2026-12-02.txt
+!/documentation/res/testing/backend-interface-unsubscribe-2026-12-02.txt
+!/documentation/res/testing/android-equal-dutch-pixel9-2026-12-02.txt
 !/documentation/res/testing/android-e2e-2026-11-20.txt
 !/documentation/res/testing/android-cloud-backup-2026-11-28.txt
 !/documentation/res/testing/android-group-rename-2026-11-28.txt
@@ -89,4 +92,5 @@ output/
 !/documentation/res/testing/coverage-43b5d0a/*.png
 !/documentation/res/testing/coverage-43b5d0a/provenance.txt
 !/documentation/res/testing/coverage-2026-11-20/
+!/documentation/res/testing/coverage-2026-12-02/
 !/documentation/res/testing/android-uc02-pr187-2026-11-29.txt

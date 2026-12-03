@@ -4,15 +4,20 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.cpen321application.MainActivity
+import com.example.cpen321application.AccountApi
+import com.example.cpen321application.BuildConfig
+import com.example.cpen321application.Session
+import com.example.cpen321application.SessionStorage
 import java.util.UUID
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
-import org.junit.After
-import org.junit.Before
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
 
 internal data class TestAccount(
     val name: String = "fs" + UUID.randomUUID().toString().take(8),
@@ -20,24 +25,45 @@ internal data class TestAccount(
 )
 
 internal abstract class FullStackE2eTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    protected val compose = createAndroidComposeRule<MainActivity>()
     protected val ui = FullStackUi(compose)
     protected val owner = TestAccount()
     protected val member = TestAccount()
 
-    @Before fun requireFullStack() {
-        assumeTrue("Start the isolated backend and enable ledgerFullStack",
-            InstrumentationRegistry.getArguments().getString("ledgerFullStack") == "true")
+    private val storage get() = SessionStorage(InstrumentationRegistry.getInstrumentation().targetContext)
+    private val accounts = object : ExternalResource() {
+        private var previous: Session? = null
+        override fun before() {
+            assumeTrue("Start the isolated backend and enable ledgerFullStack",
+                InstrumentationRegistry.getArguments().getString("ledgerFullStack") == "true")
+            check(BuildConfig.API_BASE_URL.trimEnd('/') == "http://10.0.2.2:3000")
+            previous = storage.load()
+            storage.clear()
+        }
+        override fun after() {
+            try { endTestSession() } finally { previous?.let(storage::save) ?: storage.clear() }
+        }
+    }
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(accounts).around(compose)
+
+    private fun endTestSession() {
+        val session = storage.load() ?: return
+        try { AccountApi.logout(session.token) } finally { storage.clear() }
     }
 
-    private var usedAccount = false
+    // Each person signs in through the real form on a fresh guest screen.
+    private fun switchToGuest() {
+        compose.onNodeWithTag("section-Expenses").performClick()
+        endTestSession()
+        compose.activityRule.scenario.recreate()
+    }
 
-    @After fun signOutTestAccount() {
-        if (usedAccount) ui.openGuestAccount()
+    protected fun signIn(account: TestAccount) {
+        switchToGuest()
+        ui.signIn(account.name, account.password)
     }
 
     protected fun createGroupWithMember(group: String) {
-        usedAccount = true
         ui.register(owner)
         ui.openGroupsTab()
         ui.button("Create group").performClick()
@@ -50,6 +76,7 @@ internal abstract class FullStackE2eTest {
         ui.button("Done").performClick()
         ui.waitFor("Group created. You are the owner.")
 
+        switchToGuest()
         ui.register(member)
         ui.openGroupsTab()
         ui.button("Join group").performClick()
@@ -59,7 +86,7 @@ internal abstract class FullStackE2eTest {
         ui.button("Accept").performClick()
         ui.waitFor(owner.name)
 
-        ui.signIn(owner.name, owner.password)
+        signIn(owner)
         ui.openGroup(group)
         ui.waitFor(member.name)
     }

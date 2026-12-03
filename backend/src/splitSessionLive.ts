@@ -4,11 +4,19 @@ import { GroupModel } from './groupStore';
 import { findMemberGroup } from './groupAccess';
 import { authenticateSession, bearerToken, isSessionToken, validSession } from './session';
 import { splitSessionEvents, type SplitSessionUpdate } from './splitSessions';
-import type { SessionStore, UserStore } from './userStore';
+import type { LiveSessionStore, UserStore } from './userStore';
 import { groupMembershipEvents, type GroupMembershipChange, type GroupChange } from './groupMembershipEvents';
 
+// The handshake sets both identity fields before a socket can subscribe.
+interface SubscribedSocket {
+  readonly id: string;
+  readonly data: { userId: string; tokenHash: string };
+  leave(room: string): void;
+  disconnect(close: boolean): void;
+}
+
 /** Authenticated Socket.IO delivery for committed split-session changes. */
-export function attachSplitSessionLive(io: Server, users: UserStore, sessions: SessionStore) {
+export function attachSplitSessionLive(io: Server, users: UserStore, sessions: LiveSessionStore) {
   const namespace = io.of('/dutch');
   let closed = false;
   const isClosed = () => closed;
@@ -77,22 +85,26 @@ export function attachSplitSessionLive(io: Server, users: UserStore, sessions: S
     if (!group || Boolean(group.deletedAt) !== deleted) return;
     const allowed = new Set(group.memberIds.map(id => id.toString()));
     const rooms = revokedUserId ? [groupId, `user:${revokedUserId}`] : [groupId];
-    const roomSockets = await namespace.in(rooms).fetchSockets();
-    await Promise.all(roomSockets.map(async socket => {
+    const roomSockets: SubscribedSocket[] = await namespace.in(rooms).fetchSockets();
+    if (roomSockets.length === 0) return;
+    const verified = await sessions.findForBroadcast(roomSockets.map(socket => String(socket.data.tokenHash)));
+    if (isClosed()) return;
+    const recipients: string[] = [];
+    for (const socket of roomSockets) {
       // A deleted group or revoked membership must not leak later events to a stale socket.
       const isMember = allowed.has(String(socket.data.userId));
       // Former members receive only their own access invalidation, never group data.
-      if (!isMember && socket.data.userId !== revokedUserId) { socket.leave(groupId); return; }
-      const saved = await validSession(sessions, String(socket.data.tokenHash), String(socket.data.userId));
-      if (!saved) {
+      if (!isMember && socket.data.userId !== revokedUserId) { socket.leave(groupId); continue; }
+      const saved = verified.get(String(socket.data.tokenHash));
+      if (!saved || saved.userId !== socket.data.userId || !(saved.expiresAt.getTime() > Date.now())) {
         socket.disconnect(true);
-        return;
+        continue;
       }
-      if (!isClosed()) {
-        socket.emit(event, payload);
-        if (deleted || !isMember) socket.leave(groupId);
-      }
-    }));
+      recipients.push(socket.id);
+      if (deleted || !isMember) socket.leave(groupId);
+    }
+    // Target only verified sockets. The adapter encodes the receipt once for the whole list.
+    if (recipients.length > 0) namespace.to(recipients).emit(event, payload);
   }
   function deliveryFailed() { /* The next REST snapshot includes the committed write. */ }
   const publish = (update: SplitSessionUpdate) => {
