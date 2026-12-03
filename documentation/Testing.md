@@ -43,6 +43,7 @@
 | 2026-11-28 | 4 | `managesPostFromItsDetailScreen` scrolls to the delete icon before tapping it, as it does for the other buttons, since the post's map can push the icon below the screen. |
 | 2026-12-02 | 2, 3, 4 | Re-ran every test at the M3 code freeze, commit `6a60431`: the back-end interface tests (780 passed, 118 with mocks and 662 without), the 5 NFR tests, and the 78 front-end end-to-end tests against the deployed back-end, which all passed. Every end-to-end test log now comes from that one run. The coverage screenshots, the combined branch coverage (98.26%), `env.ts`'s branch coverage and the NFR timings are from that run, and the reason for `env.ts`'s coverage now says that its branch coverage depends on `backend/.env`. The five interface rows that linked to the old commit now link to the files, like the others. |
 | 2026-12-02 | 2 | The backend test scripts are back to the course template versions. Jest now starts and stops the throwaway test MongoDB itself (`backend/tests/globalSetup.ts`), so the scripts, CI and `npm test` all still get one. |
+| 2026-12-02 | 4 | The app and tests are now signed with the committed course key, so the end-to-end tests can sign in on any machine, including a TA's. |
 
 ---
 
@@ -255,7 +256,7 @@ Tests:       5 passed, 5 total
    ```bash
    ./scripts/run-frontend-e2e-tests.sh        # Windows: scripts\run-frontend-e2e-tests.ps1
    ```
-   The script starts the back-end and the `Pixel_9` emulator (set `AVD_NAME=<name>` for another AVD), then builds and installs the app. When prompted, sign in inside the app on the emulator, wait for the main screen, and press Enter. The full suite takes about 15 minutes.
+   The script starts the back-end and the `Pixel_9` emulator (set `AVD_NAME=<name>` for another AVD), then builds and installs the app. The app and the tests are signed with the committed course key (README, Frontend Setup step 6), so Google sign-in works without registering your own key. When prompted, sign in inside the app on the emulator, wait for the main screen, and press Enter. The full suite takes about 15 minutes.
 4. The report is at `frontend/app/build/reports/androidTests/connected/debug/index.html`.
 
 **Against the deployed backend:** the deploy turns the test routes on for the VM by default, so the back-end needs no change. Set `API_BASE_URL` in `frontend/local.properties` to the VM's address and run the script as usual.
