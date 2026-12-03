@@ -17,7 +17,7 @@ Install the following before the frontend or backend setup steps:
 
 - [Android Studio](https://developer.android.com/studio) (latest version)
 - [Java 17](https://adoptium.net/temurin/releases/?version=17)
-- [Android SDK](https://developer.android.com/studio#command-tools) with API level 36+ (Android 16)
+- [Android SDK](https://developer.android.com/studio#command-tools) Platform 35 (Android 15) to build, and an API 36 system image for the emulator
 
 ### Setup
 
