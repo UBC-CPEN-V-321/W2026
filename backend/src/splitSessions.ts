@@ -147,7 +147,8 @@ export function createSplitSessionsRouter(users: UserStore, sessions: SessionSto
     }
     const [expenses, splitSessions] = await Promise.all([
       ExpenseModel.find({ groupId: group._id, deletedAt: null }).sort({ createdAt: -1, _id: -1 }).lean(),
-      SplitSessionModel.find({ groupId: group._id }).sort({ createdAt: -1, _id: -1 }).lean<SplitSessionRecord[]>(),
+      SplitSessionModel.find({ groupId: group._id }, { operations: 0, events: 0 }).sort({ createdAt: -1, _id: -1 })
+        .lean<Omit<SplitSessionRecord, 'operations' | 'events'>[]>(),
     ]);
     res.json({
       groupId: group._id.toString(),

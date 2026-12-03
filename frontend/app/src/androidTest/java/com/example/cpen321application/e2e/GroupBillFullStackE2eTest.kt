@@ -12,7 +12,7 @@ internal class GroupBillFullStackE2eTest : FullStackE2eTest() {
         ui.button("Save expense").performClick()
         ui.waitFor("Full-stack groceries")
 
-        ui.signIn(member.name, member.password)
+        signIn(member)
         ui.openGroup(group)
         ui.waitFor("Full-stack groceries")
         ui.waitFor("Paid by ${owner.name} · Equal split")

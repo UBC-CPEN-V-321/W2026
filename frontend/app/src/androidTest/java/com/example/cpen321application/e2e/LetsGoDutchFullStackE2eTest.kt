@@ -24,14 +24,14 @@ internal class LetsGoDutchFullStackE2eTest : FullStackE2eTest() {
         ui.button("Start split session").performClick()
         ui.waitFor("Burger")
 
-        ui.signIn(member.name, member.password)
+        signIn(member)
         ui.openGroup(group)
         ui.button("Claim items · Dutch dinner").performClick()
         ui.waitFor("Burger")
         claimItem()
         ui.waitFor("Claimed by ${member.name}")
 
-        ui.signIn(owner.name, owner.password)
+        signIn(owner)
         ui.openGroup(group)
         ui.button("Claim items · Dutch dinner").performClick()
         ui.waitFor("Claimed by ${member.name}")
@@ -40,7 +40,7 @@ internal class LetsGoDutchFullStackE2eTest : FullStackE2eTest() {
         ui.button("Finalize split").performClick()
         ui.waitFor("Finalized · saved to group expenses")
 
-        ui.signIn(member.name, member.password)
+        signIn(member)
         ui.openGroup(group)
         ui.waitFor("Dutch dinner")
         ui.button("View split").performClick()

@@ -46,6 +46,10 @@ export interface SessionStore {
   delete(tokenHash: string): Promise<void>;
 }
 
+export interface LiveSessionStore extends SessionStore {
+  findForBroadcast(tokenHashes: string[]): Promise<Map<string, SessionRecord>>;
+}
+
 /** Legacy sessions use version zero; a credential change invalidates them on every lookup. */
 export function sessionMatchesAccount(session: SessionRecord, user: Pick<UserRecord, 'sessionVersion' | 'retainedSessionHash'> | null, tokenHash: string): boolean {
   return user !== null && ((session.sessionVersion ?? 0) === (user.sessionVersion ?? 0) || user.retainedSessionHash === tokenHash);
@@ -174,7 +178,7 @@ export const mongoUserStore: UserStore = {
   },
 };
 
-export const mongoSessionStore: SessionStore = {
+export const mongoSessionStore: LiveSessionStore = {
   async create(tokenHash, session) {
     await SessionModel.create({ tokenHash, ...session });
   },
@@ -186,6 +190,25 @@ export const mongoSessionStore: SessionStore = {
       .lean<Pick<UserRecord, 'sessionVersion' | 'retainedSessionHash'>>();
     if (!user) { await SessionModel.deleteOne({ tokenHash }); return null; }
     return sessionMatchesAccount(session, user, tokenHash) ? session : null;
+  },
+  async findForBroadcast(tokenHashes) {
+    // One fresh lookup per broadcast, including the account's current credential version.
+    const rows = await SessionModel.aggregate<{
+      tokenHash: string; userId: Types.ObjectId; expiresAt: Date; sessionVersion?: number;
+      account: Pick<UserRecord, 'sessionVersion' | 'retainedSessionHash'>;
+    }>([
+      { $match: { tokenHash: { $in: tokenHashes } } },
+      { $lookup: { from: UserModel.collection.name, localField: 'userId', foreignField: '_id', as: 'account' } },
+      { $unwind: '$account' },
+      { $project: { tokenHash: 1, userId: 1, expiresAt: 1, sessionVersion: 1,
+        'account.sessionVersion': 1, 'account.retainedSessionHash': 1 } },
+    ]);
+    const result = new Map<string, SessionRecord>();
+    for (const row of rows) {
+      const session = { userId: row.userId.toString(), expiresAt: row.expiresAt, sessionVersion: row.sessionVersion ?? 0 };
+      if (sessionMatchesAccount(session, row.account, row.tokenHash)) result.set(row.tokenHash, session);
+    }
+    return result;
   },
   async delete(tokenHash) {
     await SessionModel.deleteOne({ tokenHash });

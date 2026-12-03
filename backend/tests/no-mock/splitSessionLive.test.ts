@@ -4,6 +4,8 @@ import { GroupModel, ExpenseModel } from '../../src/groupStore';
 import { type GroupMembershipChange, type GroupChange } from '../../src/groupMembershipEvents';
 import { SplitSessionModel } from '../../src/splitSessionStore';
 import { splitSessionEvents, type SplitSessionUpdate } from '../../src/splitSessions';
+import { hashToken } from '../../src/session';
+import { SessionModel, UserModel } from '../../src/userStore';
 import {
   claim, clientFor, collect, connect, createSplit, harness, logout, nextEvent, subscribe, subscribed, trackClient, useLiveHarness, type TestAccount,
 } from '../helpers/liveHarness';
@@ -236,6 +238,28 @@ describe('Unmocked: Socket.IO /dutch onGroupUpdated', () => {
     expect(leaked).toEqual([]);
     expect((await request(server).get(`/api/groups/${groupId}/snapshot`).set('Authorization', `Bearer ${member.token}`)).status).toBe(401);
   });
+
+  // Input: two subscribed sockets, a retained legacy owner token and a member whose session changed.
+  // Expected: the claim returns 200 and only the owner receives version 1. The member disconnects.
+  test.each(['expired', 'different owner', 'old credential version', 'deleted account'])(
+    'rechecks each broadcast recipient after a session change: %s', async state => {
+      const { created, ownerClient, memberClient, leaked } = await splitWithSubscribers();
+      const ownerHash = hashToken(owner.token);
+      await SessionModel.updateOne({ tokenHash: ownerHash }, { $unset: { sessionVersion: 1 } });
+      await UserModel.updateOne({ _id: owner.id }, { $inc: { sessionVersion: 1 }, retainedSessionHash: ownerHash });
+      const memberSession = { tokenHash: hashToken(member.token) };
+      if (state === 'expired') await SessionModel.updateOne(memberSession, { expiresAt: new Date(0) });
+      if (state === 'different owner') await SessionModel.updateOne(memberSession, { userId: outsider.id });
+      if (state === 'old credential version') await UserModel.updateOne({ _id: member.id }, { $inc: { sessionVersion: 1 } });
+      if (state === 'deleted account') await UserModel.deleteOne({ _id: member.id });
+
+      const disconnected = nextEvent<string>(memberClient, 'disconnect');
+      const delivered = nextEvent<SplitSessionUpdate>(ownerClient, 'onGroupUpdated');
+      expect((await claim(created.body.session.id as string, owner)).status).toBe(200);
+      expect((await delivered).session.version).toBe(1);
+      expect(await disconnected).toBe('io server disconnect');
+      expect(leaked).toEqual([]);
+    });
 
   // Input: a subscribed member leaves (or is removed), then the owner claims an item
   // Expected status code: 200 for leave or 204 for removal; 200 for the claim
